@@ -1,0 +1,6 @@
+{
+  "name": "FinPulse AI",
+  "description": "Intelligent financial analytics, market intelligence, quantitative risk research, voice-enabled AI command assistant, and finance career exploration platform.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

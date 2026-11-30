@@ -1,0 +1,672 @@
+
+DEPARTMENT OF COMPUTER SCIENCE AND ENGINEERING (DATA SCIENCE)
+A
+MINI PROJECT REPORT
+ON
+“FINPULSE AI”
+Submitted in the partial fulfillment of the requirements in the 5thsemester of
+
+BACHELOR OF ENGINEERING IN
+COMPUTER SCIENCE AND ENGINEERING (DATA SCIENCE)
+
+BY
+N K SHRIYA-1NH24CD095
+MOHAMMED REHAN S-1NH25CD408
+
+Under the guidance of
+Ms. Swathi Sehgan
+Assistant Professor
+Dept of CSE(DS), NHCE
+DEPARTMENT OF COMPUTERSCIENCE AND ENGINEERING (DATA SCIENCE)
+NEW HORIZON COLLEGE OF ENGINEERING
+(Autonomous College Permanently Affiliated to VTU, Approved by AICTE, Accredited by NBA & NAAC with ‘A’ Grade)
+Ring Road, Bellandur Post, Near Marathalli, Bangalore-560103, INDIA
+
+DEPARTMENT OF COMPUTER SCIENCE AND ENGINEERING(DATA SCIENCE)
+
+CERTIFICATE
+
+We hereby certify that, the report entitled “Finpulse AI” as a part of Mini Project Component in partial fulfillment of the requirements during 5thsemester Bachelor of Engineering in Computer Science and Engineering(Data Science)during the year 2026- 2027(September 2026 – January 2027) is an authentic record of our own work carried out by N K SHRIYA(1NH24CD095) and MOHAMMED REHAN S(1NH25CD408),  bonafied students of NEW HORIZON COLLEGE OF ENGINEERING.
+
+
+
+Name & Signature of Students
+
+N K SHRIYA
+MOHAMMED REHAN S
+
+
+
+Name & Signature of Guide	Name & signature of HOD
+
+(Ms. Swathi Sehgan)	(Dr. Swathi B)
+ACKNOWLEDGEMENT
+Any achievement, be it scholastic or otherwise does not depend solely on the individual efforts but on the guidance, encouragement and cooperation of intellectuals, elders and friends. A number of personalities, in their own capacities have helped us in carrying out this project. We would like to take an opportunity to thank them all.
+
+First and foremost we thank the management, Dr. Mohan Manghnani, Chairman, New Horizon Educational Institutions for providing necessary infrastructure and creating good environment.
+
+We would like to thank Dr. Manjunatha, Principal, New Horizon College of Engineering, Bengaluru, for his constant encouragement and facilities extended to us towards completing our project work.
+
+We extend my sincere gratitude to Dr. Swathi B, Associate Professor & Head of the Department, Computer Science and Engineering (Data Science), New Horizon College of Engineering, Bengaluru for her valuable suggestions and expert advice.
+We deeply express our sincere gratitude to our guide Ms. Swati Senghan,Assistant Professor, Department of Computer Science and Engineering (Data Science), New Horizon College of Engineering, Bengaluru, forher able guidance, regular source of encouragement and assistance throughout this project.
+
+We thank our Parents, and all Faculty members of Department of Computer Science and Engineering (Data Science) for their constant support and encouragement.
+
+Last, but not the least, We would like to thank our peers and friends who provided us with valuable suggestions to improve our project.
+
+
+N K SHRIYA (1NH24CD095)
+MOHAMMED REHAN S (1NH25CD408)
+
+
+ABSTRACT
+
+FinPulse AI is a web-based financial intelligence platform developed to provide integrated financial market insights, company analytics, career opportunities and financial news through a unified dashboard. The system combines multiple financial tools to help users explore market movements, compare financial instruments and access relevant financial information.
+The platform includes modules such as Market Explorer, Sector Heatmap, Correlation Explorer, Supply and Demand Zones, Portfolio and Price-Move Alerts, Career Intelligence, Prop Firm Matching and Market & Company News. It also provides profile management, downloadable reports in PDF and CSV formats, and an integrated AI assistant named Jarvis.
+Developed using Python, Flask, HTML, CSS and JavaScript, the application uses external financial data services and modular backend services to retrieve and process information. Interactive charts, visual indicators, market summaries and dynamic dashboard components help users understand financial information more easily.
+The project demonstrates how financial data, web technologies and intelligent information services can be integrated into a single platform. It provides a foundation for improving financial awareness, simplifying market research and exploring career opportunities in the financial domain.
+
+
+
+Chapter2	10
+System Requirements and Language Used
+Hardware and Software requirements	10
+About the Language	11
+Chapter3	14
+Architecture
+Architecture	  14
+Algorithm                                                                                                        16
+Flowchart                                                                                                             20
+Code and Implementation                                                                                23
+
+Chapter4	27
+Results and Discussion
+Summary of the Obtained Result	27
+Output (Snapshots)	28
+Conclusion	30
+References	31
+
+
+
+Chapter1
+
+Introduction
+FinPulse AI is a web-based Financial Intelligence Platform developed to help users analyze financial markets and explore career opportunities through a unified dashboard. The system provides insights into stock market performance, global market trends, sector movements, stock correlations, and supply and demand zones. It also includes features such as portfolio monitoring, price-move alerts, market and company news, career intelligence, and prop firm matching. Developed using Python, Flask, HTML, CSS, and JavaScript, the project integrates financial data, external APIs, and interactive charts to present information in a clear and user-friendly manner. The platform helps users understand market movements, track financial information, compare career opportunities, and make more informed decisions. By combining financial analysis and career-related information in a single application, FinPulse AI demonstrates the effective integration of frontend and backend technologies. The system can be further enhanced with advanced machine learning models, improved market forecasting, personalized financial recommendations, and real-time data integration in the future.
+Purpose of study
+Purpose: The purpose of FinPulse AI is to develop an integrated financial intelligence platform that simplifies access to financial market information, company analytics and career-related resources. The system aims to provide users with organized financial market information through a centralized dashboard and help them explore stock performance and understand market movements. It presents sector-wise performance and relationships between financial instruments while providing price alerts and portfolio-related information. The platform also supports users in exploring finance and data-related career opportunities and makes financial news and company updates accessible through a unified interface.
+Problem Statement
+Financial information is available across multiple websites and applications, making it difficult for users to access and compare relevant information efficiently.
+Traditional platforms often separate market analysis, financial news, portfolio tools and career opportunities. Users may also find advanced financial indicators difficult to understand.
+There is a need for an integrated and user-friendly platform that brings financial information, analytical tools and career-related resources together while simplifying access to market insights.
+
+Motivation of project
+The motivation behind FinPulse AI is to make financial information more accessible and easier to understand through technology.
+Financial markets generate large amounts of information every day, and understanding this information requires multiple tools and resources. By integrating market analytics, visualisations, alerts and career information, the project aims to reduce the effort involved in accessing different financial services.
+The project also demonstrates how Python, Flask, JavaScript and external APIs can be combined to develop a practical financial intelligence application.
+The project encourages the use of innovative technologies in financial analysis and highlights the importance of intelligent systems in simplifying financial decision-making, improving market understanding and exploring career opportunities in the future.
+
+
+Methodology
+The project is divided into the following stages:
+1.4.1 Data Collection
+The first stage involves collecting the information required for the functioning of the FinPulse AI platform. Financial market information, company details, stock prices, market news, sector-related information, and career opportunities are considered important data sources.
+The platform uses external APIs and available data sources to retrieve relevant information. Stock symbols and company names are used to obtain market-related details. News information is collected based on the selected stock symbol or general market category. Career-related information is obtained from external providers to help users explore job opportunities and understand the skills required for different roles.
+The collected information acts as the foundation for the different modules of the platform. The availability and accuracy of the displayed information depend on the external data sources and API responses.
+1.4.2 Data Preprocessing
+After collecting the required information, the next stage is data preprocessing. The data received from external sources may contain unnecessary fields, missing values, inconsistent formats, or information that needs to be organized before displaying it to users.
+Python is used to process and organize the retrieved information. The data is checked and converted into a suitable format so that it can be used by the different modules of the application. Relevant values are extracted for displaying financial information, preparing charts, comparing market information, and generating reports.
+This stage helps maintain consistency in the information displayed throughout the platform. It also helps handle invalid inputs and API-related errors so that the application can provide appropriate responses.
+1.4.3 Exploratory Data Analysis (EDA)
+Exploratory Data Analysis is performed to understand the available financial information and identify useful patterns and relationships. The platform uses financial indicators and historical market information to present market conditions in an understandable format.
+Different analytical tools are provided through the Market Explorer, Sector Heatmap, Correlation Explorer, and Supply and Demand Zones modules. These modules help users examine stock performance, compare market sectors, study relationships between selected assets, and identify possible price support and resistance areas.
+Charts, tables, and graphical representations are used to make the information easier to understand. The analysis supports users in exploring financial market trends; however, the displayed information is intended for analysis and does not guarantee future market movements.
+1.4.4 System Development
+The system development stage involves designing and implementing the FinPulse AI web application using suitable frontend and backend technologies.
+Python and Flask are used to develop the backend, which manages application routes, processes requests, and connects the different services. HTML is used to structure the webpages, CSS is used to design the interface, and JavaScript is used to implement interactive features.
+The application is divided into different modules to make the system organized and easier to use. The major modules include:
+Financial Intelligence Dashboard: Displays the overall financial information and market overview.
+Market Explorer: Allows users to explore selected stocks and their market information.
+Sector Heatmap: Presents sector-related market information through a visual representation.
+Correlation Explorer: Helps users examine the relationship between selected financial assets.
+Supply and Demand Zones: Displays possible supply and demand areas based on historical price information.
+Portfolio and Price-Move Alerts: Provides portfolio-related features and alerts for selected price movements.
+Career Intelligence: Helps users explore career opportunities and related skill information.
+Prop Firm Matching: Displays information about selected proprietary trading firms.
+Market and Company News: Provides financial news based on selected symbols or general market topics.
+Jarvis AI Assistant: Provides an integrated AI-assisted interface to support users while exploring the platform.
+The frontend and backend are connected through Flask routes and API endpoints. JavaScript handles user interactions and updates the displayed information based on the requests made by the user.
+1.4.5 Monitoring and Tracking
+Monitoring and tracking are important for ensuring that the different modules of the platform function properly. FinPulse AI provides users with tools to observe financial information, examine market movements, and track selected stocks.
+The Market Explorer helps users view stock-related information, while the Portfolio and Price-Move Alerts module supports monitoring selected price movements. The Correlation Explorer allows users to compare the behaviour of selected assets, and the Supply and Demand Zones module displays possible price zones using historical market information.
+The platform also provides access to market and company news, allowing users to follow relevant financial updates. The Career Intelligence module helps users explore career-related information and opportunities.
+These features bring different types of financial and career information together in one platform. The information displayed depends on the availability of the connected data sources and services.
+1.4.6 Testing and Evaluation
+After developing the different modules, the application is tested to verify whether the implemented features work as expected. Testing is carried out on the frontend, backend, API connections, and individual modules.
+The main areas considered during testing include:
+Checking whether the application opens and displays the dashboard correctly.
+Verifying navigation between the different modules.
+Checking whether user inputs and selected stock symbols are processed correctly.
+Testing the retrieval and display of market and news information.
+Verifying whether charts and graphical representations are displayed properly.
+Checking the functioning of portfolio-related features and price-move alerts.
+Testing the Career Intelligence and Prop Firm Matching modules.
+Checking whether the PDF and CSV report download options work correctly.
+Testing the Jarvis AI assistant interface.
+Handling invalid inputs, unavailable API responses, and other runtime errors.
+The application is evaluated based on its functionality, ease of navigation, display of information, and interaction between the frontend and backend. Necessary corrections are made wherever issues are identified.
+1.4.7 Deployment
+Deployment is the stage in which the developed application is prepared to run as a web-based platform. The backend and frontend components are integrated so that users can access the different features through the application interface.
+The Flask application manages the backend operations and handles requests received from the frontend. HTML, CSS, and JavaScript are used to display the interface and provide interactive functionality. The required project files, modules, and configurations are organized to ensure that the application can be executed properly.
+The deployment process also involves checking the required dependencies, API configurations, and application settings. Once the application is configured, users can access its financial analysis, market information, career intelligence, and other available features through the web interface.
+1.4.8 Maintenance and Future Improvements
+Maintenance is necessary to ensure that the FinPulse AI platform continues to function properly. The application may require updates to its code, external API configurations, libraries, and other dependencies. Errors related to unavailable data sources or changes in external services must also be checked and handled.
+Future improvements can include integrating additional financial data sources, improving the analytical capabilities, introducing more advanced machine learning techniques, and enhancing the accuracy of financial insights. The platform can also be extended with improved portfolio tracking, personalized notifications, additional career recommendations, and more features in the Jarvis AI assistant.
+Regular updates and testing can improve the reliability, usability, and overall performance of the platform. These improvements can help make FinPulse AI a more comprehensive financial and career intelligence platform.
+
+
+Chapter2
+System Requirements and Language Used
+Hardware and software Requirements
+Hardware System Configuration:
+Processor – Intel Core i3/i5 or above.
+Speed – 2.0 GHz or higher.
+RAM – 4 GB minimum.
+Hard Disk – 10 GB free storage.
+Internet Connection – Required for external API access.
+Display – Standard monitor or laptop display.
+Software System Configuration
+Operating System – Windows / Linux / macOS.
+Programming Language – Python.
+Frontend Technologies – HTML, CSS and JavaScript.
+Backend Framework – Flask.
+IDE – Visual Studio Code.
+Browser – Google Chrome / Microsoft Edge.
+Libraries – Required Python libraries and data-processing packages.
+External Services – Financial market APIs, news services and career search providers.
+Operating System
+The project can run on operating systems such as Windows, Linux and macOS. These platforms provide support for Python and Flask applications and allow the application to be developed, tested and executed through a web browser.
+
+
+IDE
+Visual Studio Code is used for writing, editing, testing and debugging the project code. It provides support for Python, HTML, CSS and JavaScript and helps manage the different files and modules used in the application.
+About the language
+
+Python
+Python is a high-level, interpreted programming language widely used for web development, automation, data processing and application development. It has simple syntax and provides a large collection of libraries that support different programming requirements.
+In FinPulse AI, Python is used for backend development, financial data processing, calculations and communication between different application modules. It helps organize the retrieved information and process user requests before returning the results to the frontend.
+Flask
+Flask is a lightweight Python web framework used to develop the backend of the application. It provides routing facilities and allows the application to handle user requests through different API endpoints.
+In FinPulse AI, Flask manages communication between the frontend and backend services. It receives requests from the dashboard, calls the required service modules and returns processed information in JSON format.
+Advantages of Flask
+Lightweight and flexible framework.
+Simple application development.
+Supports API creation and routing.
+Easy integration with Python libraries.
+Suitable for modular web applications.
+HTML
+HTML stands for HyperText Markup Language. It is used to create the basic structure of web pages. It defines elements such as headings, paragraphs, buttons, tables, forms and navigation sections.
+In FinPulse AI, HTML is used to create the dashboard layout and provide the structure for different modules such as Market Explorer, Career Intelligence, Market News and Portfolio Monitoring.
+CSS
+CSS stands for Cascading Style Sheets. It is used to control the appearance and layout of web pages. It helps define colours, fonts, spacing, alignment, borders and responsive layouts.
+In FinPulse AI, CSS is used to improve the visual appearance of the dashboard and create an organised interface. It helps present financial information through structured cards, tables, navigation elements and other dashboard components.
+JavaScript
+JavaScript is a programming language used to make web pages interactive and dynamic. It handles user actions, updates webpage content and communicates with backend APIs.
+In FinPulse AI, JavaScript manages dashboard interactions, sends requests to Flask API endpoints and displays the returned information. It also supports dynamic charts, filters, selections and other interactive features.
+Chart.js
+Chart.js is a JavaScript library used to create charts and graphical representations. It supports different chart types and helps display data in a visual format.
+In FinPulse AI, charting components are used to represent financial information and make market data easier to explore and understand.
+External APIs
+Application Programming Interfaces (APIs) allow different software applications to communicate with one another. They help retrieve information from external services and provide it to the application.
+In FinPulse AI, external services are used to obtain financial market information, financial news and career-related data. The retrieved information is processed by the backend and displayed through the dashboard.
+Libraries Used
+Flask – Backend web framework.
+JavaScript – Frontend interactions and dynamic updates.
+Chart.js – Interactive charts and data visualization.
+Python libraries – Data processing and application operations.
+Requests / API communication tools – Communication with external services.
+JSON – Exchange of structured information between frontend and backend.
+
+Chapter3
+
+
+Architecture
+
+
+
+Architecture
+
+
+The FinPulse AI platform consists of multiple interconnected modules that work together to provide financial information, market analysis and career-related resources. The architecture includes a web-based frontend, Flask backend, Python service modules, external APIs and data visualisation components.
+The user interacts with the application through the frontend dashboard, which is developed using HTML, CSS and JavaScript. When a user selects a particular feature, the frontend sends a request to the Flask backend. The backend identifies the requested operation and forwards it to the corresponding service module.
+The service module retrieves the required information from external data providers or processes the available historical market data. The processed information is then returned to the frontend in a suitable format. JavaScript updates the dashboard and displays the results through charts, tables, cards and other visual components.
+The architecture supports different operations such as market exploration, sector analysis, stock correlation, supply and demand analysis, price alerts, career search and financial news retrieval. It also includes report generation and an integrated Jarvis assistant interface.
+Working of Architecture
+Step 1: User Access
+The user opens the FinPulse AI application through a web browser and accesses the main dashboard.
+Step 2: Dashboard Initialization
+The frontend loads the dashboard structure, navigation menus and available financial modules.
+Step 3: User Request
+The user selects a particular module, such as Market Explorer, Correlation Explorer or Career Intelligence.
+Step 4: Backend Communication
+The frontend sends the selected request to the Flask backend through the corresponding API endpoint.
+Step 5: Data Retrieval
+The backend communicates with the required service module or external data provider to retrieve the requested information.
+Step 6: Data Processing
+Python processes the retrieved information and performs the required calculations or data organisation.
+Step 7: Result Generation
+The backend prepares the processed information and returns it to the frontend in JSON format.
+Step 8: Dashboard Display
+The frontend displays the results through interactive charts, tables, visual indicators and dashboard components.
+Main Modules
+1. Financial Intelligence Dashboard
+This module provides a centralised view of the financial information available in the application. It presents important market details and provides navigation to the different financial intelligence features.
+2. Market Explorer Module
+This module allows users to explore information related to selected financial instruments and companies. It displays company-wise market information and helps users examine stock performance.
+3. Sector Heatmap Module
+The Sector Heatmap provides a visual representation of sector-wise market performance. It helps users compare different sectors and understand their relative performance through a colour-based visual layout.
+4. Correlation Explorer Module
+This module helps users examine the relationship between selected financial instruments. It presents correlation information to help users understand how different instruments move in relation to one another.
+5. Supply and Demand Zones Module
+This module identifies candidate supply and demand zones using historical market prices and swing points. It helps users examine price areas where buying or selling activity may have occurred.
+6. Portfolio and Price-Move Alerts Module
+This module supports portfolio-related monitoring and allows users to configure price-move alerts. Alerts can be based on selected instruments, target prices or percentage movements.
+7. Career Intelligence Module
+This module helps users explore finance-related and data-related career opportunities. Users can search for job listings based on details such as role, company and location.
+8. Prop Firm Matching Module
+This module helps users explore selected proprietary trading firms based on their preferences. It provides information that supports comparison of firms according to available trading-related details.
+9. Market and Company News Module
+This module displays financial news headlines and company-related updates retrieved from external news services. It helps users access relevant market information and follow financial developments.
+10. Profile and Report Module
+This module provides profile management features and allows users to download available reports in PDF and CSV formats. These formats help users save and access information outside the application.
+11. Jarvis AI Assistant
+Jarvis is an integrated AI assistant interface within the platform. It provides an additional way for users to interact with and explore the financial intelligence application..
+Algorithm
+
+The algorithm of FinPulse AI is designed to collect financial information, process user requests, perform relevant calculations and display the results through an interactive web dashboard. The system uses Python and Flask for backend processing, HTML, CSS and JavaScript for frontend development, and external APIs for retrieving financial and other relevant information.
+The algorithm begins by initializing the Flask application and loading the required service modules. The frontend dashboard is then displayed to the user. When a user selects a particular module, the application sends a request to the corresponding backend API endpoint.
+The backend retrieves the required information from external data providers or available historical data. Depending on the selected module, the system performs operations such as calculating percentage changes, examining correlations, identifying candidate supply and demand zones, retrieving financial news or searching career opportunities.
+The processed information is returned to the frontend, where JavaScript updates the dashboard and displays the results through charts, tables and visual indicators. Users can further interact with the application by selecting different instruments, changing filters, setting price alerts and downloading reports.
+Step-by-Step Algorithm
+Step 1: Start the Application
+Initialize the Flask application.
+Load the required Python libraries and service modules.
+Initialise the frontend resources.
+Step 2: Load the Dashboard
+Display the FinPulse AI interface.
+Load the navigation menu and dashboard components.
+Provide access to the available modules.
+Step 3: Receive User Request
+Accept the user's selection or input.
+Identify the requested module.
+Send the request to the corresponding backend API.
+Step 4: Retrieve Financial Information
+Connect with the required external data providers.
+Retrieve stock prices and historical market information.
+Retrieve financial news or career-related information when requested.
+Step 5: Process the Retrieved Data
+Organise the retrieved information.
+Calculate relevant market values and percentage changes.
+Prepare the information for further analysis.
+Step 6: Perform Module-wise Analysis
+Generate market summaries and sector visualisations.
+Examine correlations between selected financial instruments.
+Identify candidate supply and demand zones.
+Evaluate configured price-alert conditions.
+Step 7: Generate Results
+Prepare the processed information.
+Generate charts, tables and visual indicators.
+Return the results to the frontend.
+Step 8: Display the Results
+Update the selected dashboard module.
+Display the financial information dynamically.
+Allow users to explore the results.
+Step 9: Perform Additional Operations
+Search for career opportunities.
+Display Prop Firm Matching results.
+Retrieve market and company news.
+Generate PDF or CSV reports when requested.
+Step 10: Repeat or End
+Wait for the next user request.
+Process the selected operation.
+Continue until the user exits the application.
+
+
+
+
+
+
+
+
+
+
+
+
+
+Flow Diagram
+
+The flowchart represents the working process of the FinPulse AI application.
+Step 1: Start
+The system begins by starting the FinPulse AI application.
+Step 2: Initialize Flask Application
+The Flask server is initialized to handle backend operations and communication between the frontend and different service modules.
+Step 3: Load Dashboard
+The application loads the main financial intelligence dashboard and displays the available modules to the user.
+Step 4: User Selection
+The user selects a required feature such as Market Explorer, Sector Heatmap, Correlation Explorer or Career Intelligence.
+Step 5: Send API Request
+The frontend sends the user's request to the corresponding Flask API endpoint.
+Step 6: Retrieve Required Information
+The backend communicates with the required service module or external data provider to retrieve the requested information.
+Step 7: Process Data
+The retrieved information is organised and processed using Python. Relevant calculations are performed according to the selected module.
+Step 8: Perform Analysis
+The application performs the required operations, such as examining stock information, calculating correlations or identifying candidate supply and demand zones.
+Step 9: Generate Results
+The processed information is prepared in a suitable format and returned to the frontend.
+Step 10: Update Dashboard
+The frontend receives the results and displays them through charts, tables, visual indicators and other dashboard components.
+Step 11: Additional User Operations
+The user can explore other modules, configure price alerts, search career opportunities, view financial news or download reports.
+Step 12: Repeat or End
+The system waits for another user request and repeats the process. When the user exits the application, the session is completed.
+
+
+
+
+
+
+
+
+
+
+
+
+Code and Implementation
+
+Python code
+
+
+from flask import Flask, Blueprint, render_template, request, jsonify
+
+# Import the news service from the project service module
+from services.news_service import (
+get_news,
+FinnhubConfigurationError
+)
+
+app = Flask(__name__)
+
+# Create API blueprint
+bp = Blueprint("api", __name__)
+
+
+# Load the main dashboard
+@app.route("/")
+def home():
+return render_template("index.html")
+
+
+# News API endpoint
+@bp.get("/api/news")
+def news_api():
+symbol = request.args.get("symbol", "GENERAL")
+limit = request.args.get("limit", 40, type=int)
+
+try:
+news = get_news(symbol, limit)
+return jsonify(news)
+
+except ValueError as e:
+return jsonify({"error": str(e)}), 400
+
+except FinnhubConfigurationError as e:
+return jsonify({"error": str(e)}), 503
+
+except RuntimeError as e:
+return jsonify({"error": str(e)}), 500
+
+
+# Register API routes
+app.register_blueprint(bp)
+
+
+# Run Flask application
+if __name__ == "__main__":
+app.run(debug=True)
+
+HTML CODE
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>FinPulse AI</title>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+margin: 0;
+font-family: Arial, sans-serif;
+background: #f4f6fa;
+}
+
+header {
+background: #101d35;
+color: white;
+padding: 20px;
+}
+
+.container {
+padding: 25px;
+}
+
+.modules {
+display: grid;
+grid-template-columns:
+repeat(auto-fit, minmax(200px, 1fr));
+gap: 20px;
+}
+
+.card {
+background: white;
+padding: 22px;
+border-radius: 10px;
+box-shadow: 0 2px 8px #ddd;
+}
+
+.card h3 {
+color: #172c50;
+}
+
+a {
+text-decoration: none;
+color: #2463b4;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>FinPulse AI</h1>
+<p>Financial Intelligence Platform</p>
+</header>
+
+<div class="container">
+
+<h2>Dashboard</h2>
+<p>Explore financial markets and career opportunities.</p>
+
+<div class="modules">
+
+<div class="card">
+<h3>Market Explorer</h3>
+<p>Explore stock prices and market information.</p>
+</div>
+
+<div class="card">
+<h3>Sector Heatmap</h3>
+<p>View sector-wise market performance.</p>
+</div>
+
+<div class="card">
+<h3>Correlation Explorer</h3>
+<p>Analyse relationships between stocks.</p>
+</div>
+
+<div class="card">
+<h3>Supply and Demand</h3>
+<p>Explore candidate price zones.</p>
+</div>
+
+<div class="card">
+<h3>Portfolio & Alerts</h3>
+<p>Monitor portfolio information and price alerts.</p>
+</div>
+
+<div class="card">
+<h3>Career Intelligence</h3>
+<p>Explore job opportunities and career options.</p>
+</div>
+
+<div class="card">
+<h3>Prop Firm Matching</h3>
+<p>Compare selected proprietary trading firms.</p>
+</div>
+
+<div class="card">
+<h3>Market News</h3>
+<p>Read financial and company-related news.</p>
+<a href="#" onclick="loadNews()">View News</a>
+</div>
+
+</div>
+
+<h2>Latest Market News</h2>
+<div id="news"></div>
+
+</div>
+
+<script>
+async function loadNews() {
+const response = await fetch("/api/news");
+const data = await response.json();
+
+const newsDiv = document.getElementById("news");
+newsDiv.innerHTML = "";
+
+if (data.error) {
+newsDiv.textContent = data.error;
+return;
+}
+
+data.forEach(item => {
+const p = document.createElement("p");
+p.textContent = item.headline || item.title || "News";
+newsDiv.appendChild(p);
+});
+}
+</script>
+
+</body>
+</html>
+
+
+Implementation of Disaster Management Drone System
+FinPulse AI is implemented using a modular architecture in which different Python service files handle individual functionalities. The frontend communicates with the backend to retrieve and display the required information.
+1. Backend Implementation
+The backend is developed using Python and Flask. It handles incoming user requests and routes them to the appropriate service modules. It also retrieves information from external APIs, processes financial data and returns structured responses to the frontend.
+The backend process begins with the execution of the Flask application and loading of the required service modules. User requests are received through API endpoints and forwarded to the respective services. The required financial information is then retrieved and processed, and the results are returned in JSON format.
+2. Frontend Implementation
+The frontend is developed using HTML, CSS and JavaScript. It displays the financial intelligence dashboard and provides navigation between different modules. It also displays charts, tables and market indicators while accepting user inputs and selections. JavaScript handles interactive controls and theme changes.
+The frontend process begins with HTML creating the dashboard structure, while CSS styles the application interface. JavaScript manages user interactions and sends API requests to retrieve the required information. The returned results are then displayed through dynamic dashboard components.
+3. API Implementation
+The application uses Flask API routes to communicate between the frontend and backend. For example, the News module contains an API endpoint named /api/news.
+This endpoint accepts news-related requests and receives symbol and article limit parameters. It calls the news service to retrieve the required information and returns the results in JSON format. It also handles errors and situations where data providers are unavailable.
+4. External Data Integration
+External services are used to retrieve financial and other relevant information. Financial market data providers supply stock prices and historical market information, while news providers supply financial headlines and company updates. Career services are used to retrieve job listings and company-related search information.
+5. Report Generation
+The report module supports exporting available information into PDF and CSV formats. The PDF format provides a downloadable document, while the CSV format provides structured spreadsheet-compatible data that can be accessed using spreadsheet applications.
+6. Working Implementation
+The working implementation begins when the user opens the FinPulse AI website. The Flask backend initializes the application, and the dashboard displays the available financial modules.
+The user selects the required module, and the frontend sends a request to the backend. The backend retrieves the required information and performs the relevant processing and calculations. The results are then returned to the frontend, where charts, tables and indicators are displayed. The user can continue exploring additional modules or download the available reports.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chapter4
+Results and Discussion
+Summary of the Obtained Result
+
+FinPulse AI was successfully developed as a modular financial intelligence platform using Python, Flask, HTML, CSS and JavaScript. The application provides a unified interface for exploring financial market information, analysing company performance and accessing career-related resources.
+The developed system successfully demonstrates multiple functionalities through its interactive dashboard. The Market Explorer displays company-wise information, while the Sector Heatmap provides a visual representation of sector performance. The Correlation Explorer helps users examine relationships between selected financial instruments.
+The Supply and Demand module identifies candidate price zones using historical market data. The Portfolio and Price Alerts module allows users to configure alerts based on selected instruments and target prices or percentage movements.
+The Career Intelligence module provides job-search functionality based on role, company and location. The Prop Firm Matching module displays selected trading firms based on user preferences. The Market and Company News module presents financial news headlines and external news sources.The application also includes profile management, report downloads in PDF and CSV formats, and an integrated Jarvis assistant interface.
+The project demonstrates successful integration of frontend technologies, backend services and external APIs into a single financial intelligence application. It provides an organised and interactive environment for accessing financial information and exploring different financial services.
+
+Output snapshots
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Conclusion
+FinPulse AI was successfully developed as an integrated financial intelligence platform that combines market exploration, company analytics, career information and financial news.
+The project demonstrates how different financial services can be brought together through a modular web-based application. Its interactive dashboard, analytical visualizations, price alerts and career-related features provide users with an organized way to explore financial information.
+The integration of Python, Flask, JavaScript and external APIs demonstrates the practical application of web development and data processing technologies.
+The platform can be further enhanced with advanced machine learning models, personalised financial insights, improved predictive analytics and additional data integrations in the future.
+Overall, FinPulse AI provides a scalable foundation for developing intelligent financial applications and making financial information more accessible.
+
+
+
+REFERENCES
+[1] H. H. Htun, M. Biehl, and N. Petkov, “Survey of Feature Selection and Extraction Techniques for Stock Market Prediction,” Financial Innovation, vol. 9, Article 26, 2023. Link: https://doi.org/10.1186/s40854-022-00441-7
+[2] F. Khalil and G. Pipa, “Is Deep-Learning and Natural Language Processing Transcending the Financial Forecasting? Investigation Through Lens of News Analytic Process,” Computational Economics, vol. 60, pp. 147–171, 2022. Link: https://doi.org/10.1007/s10614-021-10145-2
+[3] X. Li, P. Wu, and W. Wang, “Incorporating Stock Prices and News Sentiments for Stock Market Prediction: A Case of Hong Kong,” Information Processing & Management, vol. 57, no. 5, 2020. Link: https://doi.org/10.1016/j.ipm.2020.102212
+[4] S. Anbaee Farimani, M. Vafaei Jahan, A. Milani Fard, and S. R. Kamel Tabbakh, “Investigating the Informativeness of Technical Indicators and News Sentiment in Financial Market Price Prediction,” Knowledge-Based Systems, vol. 247, Article 108742, 2022. Link: https://doi.org/10.1016/j.knosys.2022.108742
+Technical Documentation
+[5] Python Software Foundation, “Python Programming Language Documentation.” Link: https://docs.python.org/3/
+[6] Pallets Projects, “Flask Web Framework Documentation.” Link: https://flask.palletsprojects.com/
+[7] Chart.js, “Chart.js Documentation.” Link: https://www.chartjs.org/docs/latest/
+[8] MDN Web Docs, “JavaScript Guide and Fetch API.”
+Link: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide
+
