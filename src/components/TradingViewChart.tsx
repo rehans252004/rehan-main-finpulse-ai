@@ -295,7 +295,17 @@ export function TradingViewChart({
           <div className="flex items-center justify-between text-xs font-mono text-[#94A3B8]">
             <span>{tvSymbol} · Local OHLC Candlestick Fallback (65 Sessions)</span>
             <span>
-              Range {ohlcBounds.min.toFixed(4)} – {ohlcBounds.max.toFixed(4)}
+              {(() => {
+                const dec =
+                  Math.abs(ohlcBounds.max) < 0.001
+                    ? 8
+                    : Math.abs(ohlcBounds.max) < 0.05
+                      ? 6
+                      : Math.abs(ohlcBounds.max) < 20
+                        ? 4
+                        : 2;
+                return `Range ${ohlcBounds.min.toFixed(dec)} – ${ohlcBounds.max.toFixed(dec)}`;
+              })()}
             </span>
           </div>
           <svg viewBox="0 0 900 420" className="w-full h-full">

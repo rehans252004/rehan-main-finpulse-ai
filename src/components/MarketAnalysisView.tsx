@@ -267,7 +267,8 @@ export function MarketAnalysisView({
           y: {
             position: 'right' as const,
             ticks: {
-              callback: (val: string | number) => `${sym}${Number(val).toFixed(dec > 2 ? 4 : 0)}`,
+              callback: (val: string | number) =>
+                `${sym}${Number(val).toFixed(dec >= 4 ? Math.min(dec, 6) : activeStock.currentPrice < 20 ? 2 : 0)}`,
             },
           },
         },

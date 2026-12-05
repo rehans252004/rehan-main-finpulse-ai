@@ -31,7 +31,12 @@ export function SupplyDemandView({
   );
 
   const zones = useMemo(
-    () => detectSupplyDemandZones(activeStock.history, activeStock.currentPrice),
+    () =>
+      detectSupplyDemandZones(
+        activeStock.history,
+        activeStock.currentPrice,
+        activeStock.priceDecimals ?? 2
+      ),
     [activeStock]
   );
 
@@ -140,7 +145,8 @@ export function SupplyDemandView({
           y: {
             position: 'right' as const,
             ticks: {
-              callback: (v: string | number) => `${sym}${Number(v).toFixed(dec > 2 ? 4 : 0)}`,
+              callback: (v: string | number) =>
+                `${sym}${Number(v).toFixed(dec >= 4 ? Math.min(dec, 6) : activeStock.currentPrice < 20 ? 2 : 0)}`,
             },
           },
         },

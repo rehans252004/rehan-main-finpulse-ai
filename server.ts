@@ -379,9 +379,49 @@ function getVolWeightedTtl(annualizedVolPct = 25): number {
   return 55_000;
 }
 
+function inferPriceDecimals(
+  price: number | undefined,
+  symbol: string,
+  assetClass?: AssetClass
+): number {
+  const sym = symbol.toUpperCase();
+  if (assetClass === 'Forex' || sym.endsWith('=X')) {
+    if (
+      sym.includes('JPY') ||
+      sym.includes('KRW') ||
+      sym.includes('IDR') ||
+      sym.includes('HUF') ||
+      sym.includes('CLP') ||
+      sym.includes('COP')
+    ) {
+      return sym.startsWith('JPY') ? 4 : 2;
+    }
+    if (sym.includes('INR')) {
+      return sym.startsWith('JPY') ? 4 : 2;
+    }
+    if (sym.includes('CZK') || sym.includes('TWD') || sym.includes('THB') || sym.includes('PHP')) {
+      return 3;
+    }
+    if (typeof price === 'number' && Number.isFinite(price)) {
+      if (price >= 100) return 2;
+      if (price < 0.05) return 5;
+    }
+    return 4;
+  }
+
+  if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
+    if (price < 0.0005) return 8;
+    if (price < 0.01) return 6;
+    if (price < 3) return 4;
+    if (price < 25) return 3;
+    if (sym.endsWith('-INR') && price >= 1000) return 0;
+  }
+  return 2;
+}
+
 async function fetchYahooChartQuote(
   symbol: string,
-  decimals = 2,
+  decimals?: number,
   annualizedVolPct = 25
 ): Promise<CachedQuote | null> {
   if (!/^[A-Z0-9^.=_-]{1,24}$/.test(symbol)) return null;
@@ -394,61 +434,78 @@ async function fetchYahooChartQuote(
   }
   telemetry.cacheMisses += 1;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3500);
-  try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-      symbol
-    )}?range=5d&interval=1d`;
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; FinPulseAI/1.0)',
-        Accept: 'application/json',
-      },
-    });
-    if (!res.ok) return cached ?? null;
-    const json = (await res.json()) as {
-      chart?: {
-        result?: Array<{
-          meta?: {
-            regularMarketPrice?: number;
-            chartPreviousClose?: number;
-            previousClose?: number;
-            regularMarketTime?: number;
-          };
-        }>;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3800);
+    try {
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+        symbol
+      )}?range=5d&interval=1d`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; FinPulseAI/1.0)',
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) {
+        if (res.status >= 500 && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 150));
+          continue;
+        }
+        return cached ?? null;
+      }
+      const json = (await res.json()) as {
+        chart?: {
+          result?: Array<{
+            meta?: {
+              regularMarketPrice?: number;
+              chartPreviousClose?: number;
+              previousClose?: number;
+              regularMarketTime?: number;
+            };
+          }>;
+        };
       };
-    };
 
-    const meta = json?.chart?.result?.[0]?.meta;
-    if (!meta || typeof meta.regularMarketPrice !== 'number') return cached ?? null;
+      const meta = json?.chart?.result?.[0]?.meta;
+      if (!meta || typeof meta.regularMarketPrice !== 'number') return cached ?? null;
 
-    const price = Number(meta.regularMarketPrice.toFixed(decimals));
-    const prevClose = Number(
-      (meta.chartPreviousClose ?? meta.previousClose ?? price).toFixed(decimals)
-    );
-    const changePct =
-      prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
-    const timestamp = meta.regularMarketTime
-      ? new Date(meta.regularMarketTime * 1000).toISOString()
-      : new Date().toISOString();
+      const resolvedDecimals =
+        typeof decimals === 'number'
+          ? decimals
+          : inferPriceDecimals(meta.regularMarketPrice, symbol);
+      const price = Number(meta.regularMarketPrice.toFixed(resolvedDecimals));
+      const prevClose = Number(
+        (meta.chartPreviousClose ?? meta.previousClose ?? price).toFixed(resolvedDecimals)
+      );
+      const changePct =
+        prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
+      const timestamp = meta.regularMarketTime
+        ? new Date(meta.regularMarketTime * 1000).toISOString()
+        : new Date().toISOString();
 
-    const result: CachedQuote = {
-      price,
-      prevClose,
-      changePct,
-      timestamp,
-      fetchedAt: Date.now(),
-      ttlMs: getVolWeightedTtl(annualizedVolPct),
-    };
-    liveQuoteCache.set(symbol, result);
-    return result;
-  } catch {
-    return cached ?? null;
-  } finally {
-    clearTimeout(timer);
+      const result: CachedQuote = {
+        price,
+        prevClose,
+        changePct,
+        timestamp,
+        fetchedAt: Date.now(),
+        ttlMs: getVolWeightedTtl(annualizedVolPct),
+      };
+      liveQuoteCache.set(symbol, result);
+      return result;
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 150));
+        continue;
+      }
+      return cached ?? null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return cached ?? null;
 }
 
 async function mapWithConcurrency<T, R>(
@@ -535,7 +592,7 @@ async function fetchDynamicYahooInstrument(rawSymbol: string): Promise<StockEqui
 
     const instType = (meta.instrumentType || '').toUpperCase();
     let assetClass: AssetClass = 'US Equities';
-    if (instType === 'CRYPTOCURRENCY' || sym.endsWith('-USD')) {
+    if (instType === 'CRYPTOCURRENCY' || /-(USD|EUR|GBP|INR|BTC)$/i.test(sym)) {
       assetClass = 'Crypto';
     } else if (instType === 'CURRENCY' || sym.endsWith('=X')) {
       assetClass = 'Forex';
@@ -545,20 +602,29 @@ async function fetchDynamicYahooInstrument(rawSymbol: string): Promise<StockEqui
       assetClass = 'Indian Market';
     }
 
-    const decimals =
-      assetClass === 'Forex' ? (sym.includes('JPY') || sym.includes('INR') ? 2 : 4) : 2;
+    const decimals = inferPriceDecimals(meta.regularMarketPrice, sym, assetClass);
     const currencySymbol =
       meta.currency === 'INR'
         ? '₹'
-        : meta.currency === 'JPY'
+        : meta.currency === 'JPY' || meta.currency === 'CNY'
           ? '¥'
           : meta.currency === 'EUR'
             ? '€'
             : meta.currency === 'GBP'
               ? '£'
-              : assetClass === 'Forex'
-                ? ''
-                : '$';
+              : meta.currency === 'KRW'
+                ? '₩'
+                : meta.currency === 'THB'
+                  ? '฿'
+                  : meta.currency === 'PHP'
+                    ? '₱'
+                    : meta.currency === 'ILS'
+                      ? '₪'
+                      : meta.currency === 'BRL'
+                        ? 'R$'
+                        : meta.currency === 'BTC' || assetClass === 'Forex'
+                          ? ''
+                          : '$';
 
     const rawSeries: Array<{
       date: string;
@@ -680,15 +746,31 @@ async function fetchDynamicYahooInstrument(rawSymbol: string): Promise<StockEqui
     };
 
     const exchRaw = (meta.exchangeName || '').toUpperCase();
-    const cleanTvTicker = sym.replace(/\.NS$|\.BO$|=X$|=F$|1!$|-USD$/i, '').toUpperCase();
+    const cleanTvTicker = sym
+      .replace(/\.NS$|\.BO$|=X$|=F$|1!$|-USD$|-EUR$|-GBP$|-INR$|-BTC$/i, '')
+      .replace(/\d+$/, (m) => (sym.includes('-') ? '' : m))
+      .toUpperCase();
+    const cryptoMatch = sym.match(/^([A-Z0-9]+?)(?:\d+)?-(USD|EUR|GBP|INR|BTC)$/i);
+    const cryptoTvSymbol = cryptoMatch
+      ? cryptoMatch[2].toUpperCase() === 'INR'
+        ? `CRYPTO:${cryptoMatch[1].toUpperCase()}INR`
+        : cryptoMatch[2].toUpperCase() === 'USD'
+          ? `BINANCE:${cryptoMatch[1].toUpperCase()}USDT`
+          : `BINANCE:${cryptoMatch[1].toUpperCase()}${cryptoMatch[2].toUpperCase()}`
+      : `BINANCE:${cleanTvTicker}USDT`;
+    const fxUseIdc =
+      assetClass === 'Forex' &&
+      /(INR|KRW|IDR|MYR|TWD|PHP|CNY|AED|SAR|QAR|PEN|SGDCNH)/i.test(cleanTvTicker);
     const futuresPrefix = FUTURES_EXCHANGE_PREFIX[cleanTvTicker] || 'CME_MINI';
     const exchangePrefix =
       assetClass === 'Futures'
         ? futuresPrefix
         : assetClass === 'Crypto'
-          ? 'BINANCE'
+          ? cryptoTvSymbol.split(':')[0]
           : assetClass === 'Forex'
-            ? 'FX'
+            ? fxUseIdc
+              ? 'FX_IDC'
+              : 'FX'
             : assetClass === 'Indian Market'
               ? 'NSE'
               : exchRaw.includes('NYQ') || exchRaw.includes('NYSE')
@@ -698,9 +780,9 @@ async function fetchDynamicYahooInstrument(rawSymbol: string): Promise<StockEqui
       assetClass === 'Futures'
         ? `${futuresPrefix}:${cleanTvTicker}1!`
         : assetClass === 'Crypto'
-          ? `BINANCE:${cleanTvTicker}USDT`
+          ? cryptoTvSymbol
           : assetClass === 'Forex'
-            ? `FX:${cleanTvTicker}`
+            ? `${exchangePrefix}:${cleanTvTicker}`
             : assetClass === 'Indian Market'
               ? `NSE:${cleanTvTicker}`
               : `${exchangePrefix}:${cleanTvTicker}`;
@@ -792,8 +874,8 @@ async function getEnrichedOverview(forceRefresh = false): Promise<MarketOverview
 
   const base = getMarketOverview();
 
-  // Concurrency-controlled parallel live Yahoo Finance quote refresh across all 90+ instruments
-  const equityQuotes = await mapWithConcurrency(base.equities, 18, async (eq) => {
+  // Concurrency-controlled parallel live Yahoo Finance quote refresh across all 200+ instruments
+  const equityQuotes = await mapWithConcurrency(base.equities, 10, async (eq) => {
     const yahooSym = eq.yahooSymbol ?? eq.ticker;
     const live = await fetchYahooChartQuote(
       yahooSym,
@@ -924,11 +1006,26 @@ function handleGeminiError(res: express.Response, err: unknown, contextLabel: st
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
 
-  // Health check
+  // Health & Launch Readiness Check
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', platform: 'FinPulse AI' });
+    res.json({
+      status: 'ok',
+      platform: 'FinPulse AI',
+      uptimeSec: Math.floor(process.uptime()),
+      geminiConfigured: Boolean(getGeminiClient()),
+      liveCacheEntries: liveQuoteCache.size,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // OTP Challenge Request (Signup Email Verification / Passwordless OTP Sign-In / Password Reset)
@@ -1394,8 +1491,9 @@ async function startServer() {
   });
 
   // Market overview & live Yahoo Finance enrichment
-  app.get('/api/market/overview', async (_req, res) => {
-    const overview = await getEnrichedOverview();
+  app.get('/api/market/overview', async (req, res) => {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const overview = await getEnrichedOverview(forceRefresh);
     res.json(overview);
   });
 
@@ -1506,9 +1604,13 @@ async function startServer() {
     }
 
     const base = getMarketOverview();
-    const match = base.equities.find((e) => e.ticker === symbol);
+    const match = base.equities.find(
+      (e) =>
+        e.ticker.toUpperCase() === symbol ||
+        (e.yahooSymbol && e.yahooSymbol.toUpperCase() === symbol)
+    );
     const yahooSym = match?.yahooSymbol ?? symbol;
-    const live = await fetchYahooChartQuote(yahooSym, match?.priceDecimals ?? 2);
+    const live = await fetchYahooChartQuote(yahooSym, match?.priceDecimals);
 
     if (live) {
       return res.json({
@@ -2130,7 +2232,7 @@ async function startServer() {
               1
             )}% net margin, and ${stock.fundamentals.roePct.toFixed(1)}% ROE.${
               peer
-                ? ` Compared with ${peer.ticker} (${sym}${peer.currentPrice.toFixed(
+                ? ` Compared with ${peer.ticker} (${peer.currencySymbol ?? '$'}${peer.currentPrice.toFixed(
                     peer.priceDecimals ?? 2
                   )}, ${peer.ytdChangePct.toFixed(1)}% 1Y), ${
                     stock.fundamentals.peRatio < peer.fundamentals.peRatio ? stock.ticker : peer.ticker
@@ -2182,7 +2284,7 @@ async function startServer() {
     });
   });
 
-  // JARVIS-Inspired AI Assistant Command Endpoint (Deterministic Live Queries + Gemini Analytical Engine)
+  // JARVIS-Inspired AI Assistant Command Endpoint (Deterministic Live Queries + Gemini Multi-Turn Engine)
   app.post('/api/assistant/command', async (req, res) => {
     const command = typeof req.body?.command === 'string' ? req.body.command.trim() : '';
     if (!command || command.length > 600) {
@@ -2191,24 +2293,115 @@ async function startServer() {
 
     const overview = await getEnrichedOverview();
     const qLower = command.toLowerCase();
+    const activeModuleCtx =
+      typeof req.body?.activeModule === 'string' ? req.body.activeModule : 'overview';
+    const selectedTickerCtx =
+      typeof req.body?.selectedTicker === 'string' ? req.body.selectedTicker.toUpperCase() : 'NVDA';
+
+    const aliasMap: Record<string, string> = {
+      meta: 'META',
+      facebook: 'META',
+      google: 'GOOGL',
+      alphabet: 'GOOGL',
+      amazon: 'AMZN',
+      apple: 'AAPL',
+      nvidia: 'NVDA',
+      microsoft: 'MSFT',
+      broadcom: 'AVGO',
+      salesforce: 'CRM',
+      tesla: 'TSLA',
+      amd: 'AMD',
+      jpmorgan: 'JPM',
+      reliance: 'RELIANCE',
+      tcs: 'TCS',
+      infosys: 'INFY',
+      hdfc: 'HDFCBANK',
+      bitcoin: 'BTCUSD',
+      btc: 'BTCUSD',
+      ethereum: 'ETHUSD',
+      eth: 'ETHUSD',
+      solana: 'SOLUSD',
+      sol: 'SOLUSD',
+      ripple: 'XRPUSD',
+      dogecoin: 'DOGEUSD',
+      gold: 'GC1!',
+      silver: 'SI1!',
+      crude: 'CL1!',
+      oil: 'CL1!',
+      wti: 'CL1!',
+      nasdaq: 'NQ1!',
+      nq: 'NQ1!',
+      mnq: 'MNQ1!',
+      es: 'ES1!',
+      mes: 'MES1!',
+      dow: 'YM1!',
+      russell: 'RTY1!',
+      nifty: 'NIFTY50',
+      eurusd: 'EURUSD',
+      gbpusd: 'GBPUSD',
+      usdjpy: 'USDJPY',
+      usdinr: 'USDINR',
+    };
+
+    const findCommandEquities = (): StockEquity[] => {
+      const matched: StockEquity[] = [];
+      const seen = new Set<string>();
+      const pushEq = (eq: StockEquity | undefined) => {
+        if (eq && !seen.has(eq.ticker)) {
+          seen.add(eq.ticker);
+          matched.push(eq);
+        }
+      };
+
+      const upperCmd = command.toUpperCase();
+      for (const eq of overview.equities) {
+        const boundaryRe = new RegExp(
+          `(?:^|[^A-Z0-9])${escapeRegExp(eq.ticker.toUpperCase())}(?=$|[^A-Z0-9])`
+        );
+        if (boundaryRe.test(upperCmd)) {
+          pushEq(eq);
+        }
+      }
+
+      for (const [alias, ticker] of Object.entries(aliasMap)) {
+        const aliasRe = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(alias)}(?=$|[^a-z0-9])`, 'i');
+        if (aliasRe.test(qLower)) {
+          pushEq(overview.equities.find((e) => e.ticker === ticker));
+        }
+      }
+
+      if (matched.length === 0) {
+        for (const eq of overview.equities) {
+          const firstWord = eq.name.toLowerCase().split(/[\s(/]+/)[0];
+          if (firstWord && firstWord.length >= 4 && qLower.includes(firstWord)) {
+            pushEq(eq);
+          }
+        }
+      }
+      return matched;
+    };
+
+    const formatEqSpot = (e: StockEquity) => {
+      const sym = e.currencySymbol ?? '$';
+      const dec = e.priceDecimals ?? 2;
+      return `${e.ticker} (${sym}${e.currentPrice.toLocaleString('en-US', {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec,
+      })}, ${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(2)}%)`;
+    };
 
     // 1. Deterministic Live Query: Top Gainers / Top Losers
     if (/\b(top gainers|biggest gainers|gainers|top movers)\b/i.test(qLower)) {
       const sorted = [...overview.equities]
         .sort((a, b) => b.dayChangePct - a.dayChangePct)
         .slice(0, 5);
-      const list = sorted
-        .map(
-          (e) =>
-            `${e.ticker} (${e.currencySymbol ?? '$'}${e.currentPrice.toFixed(
-              e.priceDecimals ?? 2
-            )}, ${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(2)}%)`
-        )
-        .join(', ');
+      const list = sorted.map(formatEqSpot).join(', ');
       return res.json({
-        reply: `Top gainers from live cached market feed: ${list}. Opening Multi-Asset Screener for full screening.`,
-        spokenSummary: `The top gainer right now is ${sorted[0].ticker} at ${sorted[0].dayChangePct >= 0 ? 'plus' : 'minus'} ${Math.abs(sorted[0].dayChangePct).toFixed(2)} percent.`,
-        suggestedFollowUps: ['Compare NVDA and AMD', 'Show semiconductor stocks', 'Show top losers'],
+        reply: `Top gainers across ${overview.equities.length} live instruments: ${list}. Opening Multi-Asset Screener.`,
+        spokenSummary: `The top gainer right now is ${sorted[0].ticker} at ${
+          sorted[0].dayChangePct >= 0 ? 'plus' : 'minus'
+        } ${Math.abs(sorted[0].dayChangePct).toFixed(2)} percent.`,
+        suggestedFollowUps: ['Compare NVDA and AMD', 'Show crypto markets', 'Show top losers'],
         action: { type: 'open_screener', targetModule: 'screener' },
       });
     }
@@ -2217,23 +2410,144 @@ async function startServer() {
       const sorted = [...overview.equities]
         .sort((a, b) => a.dayChangePct - b.dayChangePct)
         .slice(0, 5);
-      const list = sorted
-        .map(
-          (e) =>
-            `${e.ticker} (${e.currencySymbol ?? '$'}${e.currentPrice.toFixed(
-              e.priceDecimals ?? 2
-            )}, ${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(2)}%)`
-        )
-        .join(', ');
+      const list = sorted.map(formatEqSpot).join(', ');
       return res.json({
-        reply: `Lowest daily performers in the live feed: ${list}.`,
+        reply: `Weakest daily performers across ${overview.equities.length} live instruments: ${list}. Opening Multi-Asset Screener.`,
         spokenSummary: `The weakest mover right now is ${sorted[0].ticker} at ${sorted[0].dayChangePct.toFixed(2)} percent.`,
-        suggestedFollowUps: ['Show top gainers', 'Open Risk Correlation Lab', 'Open Market Screener'],
+        suggestedFollowUps: ['Show top gainers', 'Check correlation anomalies', 'Show forex pairs'],
         action: { type: 'open_screener', targetModule: 'screener' },
       });
     }
 
-    // 2. Deterministic Live Query: Semiconductor / Asset Classes / All 10 Sectors
+    // 2. Deterministic Live Query: Prop Firms, Careers, Google Sheets, Portfolio
+    if (/\b(prop firm|prop firms|funded account|apex|topstep|ftmo|fundednext|the5ers)\b/i.test(qLower)) {
+      return res.json({
+        reply:
+          'Opening Prop Firm Match with evaluation drawdown calculators, ATR volatility position sizing, and rules across Futures (MNQ1!/NQ1!/ES1!), Forex, Crypto, and NSE desks.',
+        spokenSummary: 'Opening Prop Firm Matching and ATR position sizing workbench.',
+        suggestedFollowUps: ['Backtest MNQ1! strategy', 'Show futures markets', 'Show forex pairs'],
+        action: { type: 'open_prop_firms', targetModule: 'prop_firms' },
+      });
+    }
+
+    if (/\b(career|careers|job|jobs|internship|internships|hiring|ats|recruiting)\b/i.test(qLower)) {
+      const feed = await getLiveCareersFeed(false);
+      const roleType = /\bintern/i.test(qLower)
+        ? 'Internship'
+        : /\bassociate/i.test(qLower)
+          ? 'Associate'
+          : /\banalyst/i.test(qLower)
+            ? 'Analyst'
+            : 'All';
+      const filtered =
+        roleType === 'All'
+          ? feed.careers
+          : feed.careers.filter((c) => c.roleType === roleType);
+      const sample = filtered
+        .slice(0, 3)
+        .map((c) => `${c.firm} — ${c.title} (${c.location})`)
+        .join(' | ');
+      return res.json({
+        reply: `Live ATS Careers Feed: ${filtered.length} ${
+          roleType === 'All' ? 'open global finance & quant' : roleType.toLowerCase()
+        } roles across ${feed.stats.firmsCount} firms (${feed.stats.remoteCount} remote). Featured: ${sample}.`,
+        spokenSummary: `Found ${filtered.length} live ${
+          roleType === 'All' ? 'finance and quantitative' : roleType.toLowerCase()
+        } positions across ${feed.stats.firmsCount} firms.`,
+        suggestedFollowUps: ['Show analyst roles', 'Open Prop Firm Match', 'Open Research Reports'],
+        action: {
+          type: 'filter_careers',
+          targetModule: 'careers',
+          roleType,
+        },
+      });
+    }
+
+    if (/\b(google sheet|google sheets|sheets|spreadsheet)\b/i.test(qLower)) {
+      return res.json({
+        reply:
+          'Opening Google Sheets Sync workspace to export live quotes, backtest metrics, and holdings directly to your Drive spreadsheet.',
+        spokenSummary: 'Opening Google Sheets integration.',
+        suggestedFollowUps: ['Open Portfolio & Alerts', 'Show top gainers', 'Generate research report'],
+        action: { type: 'navigate', targetModule: 'sheets' },
+      });
+    }
+
+    if (/\b(portfolio|holdings|price alert|alerts)\b/i.test(qLower)) {
+      return res.json({
+        reply:
+          'Opening Portfolio & Price-Move Alerts to monitor live P&L, portfolio beta, VaR exposure, and automated threshold alerts.',
+        spokenSummary: 'Opening Portfolio and Price Alerts.',
+        suggestedFollowUps: ['Open Google Sheets', 'Check correlation anomalies', 'Open Risk Lab'],
+        action: { type: 'open_portfolio', targetModule: 'portfolio' },
+      });
+    }
+
+    // 3. Deterministic Live Query: Strategy Backtest / Supply & Demand / Research Report
+    const foundEquities = findCommandEquities();
+    const targetEq =
+      foundEquities[0] ?? overview.equities.find((e) => e.ticker === selectedTickerCtx) ?? overview.equities[0];
+
+    if (/\b(backtest|backtesting|sma crossover|rsi|momentum strategy)\b/i.test(qLower)) {
+      return res.json({
+        reply: `Loading Strategy Backtest Lab for ${formatEqSpot(targetEq)} — 1Y return ${
+          targetEq.ytdChangePct >= 0 ? '+' : ''
+        }${targetEq.ytdChangePct.toFixed(1)}%, Sharpe ${targetEq.risk.sharpeRatio.toFixed(
+          2
+        )}, Max Drawdown ${targetEq.risk.maxDrawdownPct.toFixed(2)}%.`,
+        spokenSummary: `Running strategy backtest workspace for ${targetEq.ticker}.`,
+        suggestedFollowUps: [
+          `Supply & demand zones for ${targetEq.ticker}`,
+          `Generate report for ${targetEq.ticker}`,
+          'Open Prop Firm Match',
+        ],
+        action: {
+          type: 'run_backtest',
+          targetModule: 'backtest',
+          tickers: [targetEq.ticker],
+        },
+      });
+    }
+
+    if (/\b(supply|demand|zones|order block|liquidity zone)\b/i.test(qLower)) {
+      const sym = targetEq.currencySymbol ?? '$';
+      const dec = targetEq.priceDecimals ?? 2;
+      return res.json({
+        reply: `Opening Supply & Demand Zone detector for ${formatEqSpot(
+          targetEq
+        )}. 52-week range spans ${sym}${targetEq.low52w.toFixed(dec)} to ${sym}${targetEq.high52w.toFixed(dec)}.`,
+        spokenSummary: `Inspecting institutional supply and demand bands for ${targetEq.ticker}.`,
+        suggestedFollowUps: [
+          `Backtest ${targetEq.ticker} strategy`,
+          `Inspect ${targetEq.ticker} in Market Explorer`,
+          `Generate report for ${targetEq.ticker}`,
+        ],
+        action: {
+          type: 'inspect_supply_demand',
+          targetModule: 'supply_demand',
+          tickers: [targetEq.ticker],
+        },
+      });
+    }
+
+    if (/\b(report|memo|research brief|download report)\b/i.test(qLower)) {
+      return res.json({
+        reply: `Opening Research Reports & SHA-256 Brief generator for ${formatEqSpot(targetEq)}.`,
+        spokenSummary: `Opening verifiable research report generator for ${targetEq.ticker}.`,
+        suggestedFollowUps: [
+          `Inspect ${targetEq.ticker} in Market Explorer`,
+          `Backtest ${targetEq.ticker} strategy`,
+          'Show top gainers',
+        ],
+        action: {
+          type: 'generate_report',
+          targetModule: 'reports',
+          tickers: [targetEq.ticker],
+        },
+      });
+    }
+
+    // 4. Deterministic Live Query: Semiconductor / Asset Classes / All 10 Sectors
     if (/\b(semiconductor|semis|chip stocks|gpu stocks)\b/i.test(qLower)) {
       const semis = overview.equities.filter(
         (e) =>
@@ -2243,7 +2557,9 @@ async function startServer() {
       const summary = semis
         .map(
           (e) =>
-            `${e.ticker}: $${e.currentPrice.toFixed(2)} (${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(
+            `${e.ticker}: ${e.currencySymbol ?? '$'}${e.currentPrice.toFixed(
+              e.priceDecimals ?? 2
+            )} (${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(
               2
             )}%, YTD ${e.ytdChangePct >= 0 ? '+' : ''}${e.ytdChangePct.toFixed(1)}%, P/E ${e.fundamentals.peRatio.toFixed(1)})`
         )
@@ -2261,31 +2577,23 @@ async function startServer() {
     }
 
     const assetQueryMap: { regex: RegExp; assetClass: string; label: string }[] = [
-      { regex: /\b(crypto|cryptocurrency|cryptocurrencies|bitcoin|btc|eth|altcoin)\b/i, assetClass: 'Crypto', label: 'Cryptocurrency' },
-      { regex: /\b(forex|fx|currency|currencies|eurusd|usdinr)\b/i, assetClass: 'Forex', label: 'Forex' },
-      { regex: /\b(futures|commodities|commodity|gold|oil|nasdaq futures)\b/i, assetClass: 'Futures', label: 'Futures & Commodities' },
-      { regex: /\b(indian|india|nse|nifty|sensex)\b/i, assetClass: 'Indian Market', label: 'Indian NSE Equities' },
+      { regex: /\b(crypto|cryptocurrency|cryptocurrencies|altcoin)\b/i, assetClass: 'Crypto', label: 'Cryptocurrency' },
+      { regex: /\b(forex|fx|currency|currencies)\b/i, assetClass: 'Forex', label: 'Global Forex' },
+      { regex: /\b(futures|commodities|commodity)\b/i, assetClass: 'Futures', label: 'Futures & Commodities' },
+      { regex: /\b(indian|india|nse|sensex)\b/i, assetClass: 'Indian Market', label: 'Indian NSE Equities' },
     ];
     const matchedAsset = assetQueryMap.find((m) => m.regex.test(qLower));
     if (matchedAsset && !/\bcompare\b/i.test(qLower) && !/\bnews\b/i.test(qLower)) {
       const group = overview.equities.filter((e) => e.assetClass === matchedAsset.assetClass);
-      const summary = group
-        .slice(0, 6)
-        .map(
-          (e) =>
-            `${e.ticker} (${e.currencySymbol ?? '$'}${e.currentPrice.toFixed(
-              e.priceDecimals ?? 2
-            )}, ${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(2)}%)`
-        )
-        .join(' | ');
+      const summary = group.slice(0, 6).map(formatEqSpot).join(' | ');
       return res.json({
         reply: `${matchedAsset.label} live universe (${group.length} instruments): ${summary}. Opening Market Explorer.`,
         spokenSummary: `Showing ${group.length} live ${matchedAsset.label} instruments led by ${group[0]?.ticker ?? ''}.`,
-        suggestedFollowUps: ['Show top gainers', 'Open Sector Heatmap', 'Open Market Screener'],
+        suggestedFollowUps: ['Show top gainers', 'Open Market Screener', 'Open Prop Firm Match'],
         action: {
           type: 'inspect_stock',
           targetModule: 'markets',
-          ticker: group[0]?.ticker,
+          tickers: group[0] ? [group[0].ticker] : undefined,
         },
       });
     }
@@ -2295,10 +2603,7 @@ async function startServer() {
       const members = overview.equities.filter((e) => e.sector === matchedSector.sector);
       const summary = members
         .slice(0, 5)
-        .map(
-          (e) =>
-            `${e.ticker} (${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(2)}%)`
-        )
+        .map((e) => `${e.ticker} (${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(2)}%)`)
         .join(', ');
       return res.json({
         reply: `${matchedSector.sector} sector (${members.length} tracked assets · Avg 1D ${
@@ -2307,85 +2612,39 @@ async function startServer() {
         spokenSummary: `${matchedSector.sector} sector has ${members.length} tracked instruments averaging ${matchedSector.avgDayChangePct.toFixed(2)} percent today.`,
         suggestedFollowUps: ['Show top gainers', 'Show crypto markets', 'Open Market Screener'],
         action: {
-          type: 'open_sectors',
+          type: 'filter_sector',
           targetModule: 'sectors',
           sector: matchedSector.sector,
         },
       });
     }
 
-    // 3. Deterministic Live Query: Compare X and Y
-    if (/\bcompare\b/i.test(qLower)) {
-      const matchedTickers = overview.equities
-        .filter((e) => {
-          const upperCmd = command.toUpperCase();
-          return (
-            new RegExp(`\\b${escapeRegExp(e.ticker)}\\b`).test(upperCmd) ||
-            qLower.includes(e.name.toLowerCase().split(' ')[0])
-          );
-        })
-        .map((e) => e.ticker)
-        .slice(0, 4);
-
-      if (matchedTickers.length >= 2) {
-        const items = matchedTickers
-          .map((t) => overview.equities.find((e) => e.ticker === t)!)
-          .filter(Boolean);
-        const detail = items
-          .map(
-            (e) =>
-              `${e.ticker} (${e.currencySymbol ?? '$'}${e.currentPrice.toFixed(
-                e.priceDecimals ?? 2
-              )}, Day ${e.dayChangePct >= 0 ? '+' : ''}${e.dayChangePct.toFixed(
-                2
-              )}%, Sharpe ${e.risk.sharpeRatio.toFixed(2)}, Vol ${e.risk.annualizedVolPct.toFixed(1)}%)`
-          )
-          .join(' vs ');
-        return res.json({
-          reply: `Live comparison — ${detail}. Switched workspace to Company Comparison.`,
-          spokenSummary: `Comparing ${items.map((i) => i.ticker).join(' versus ')} using live cached metrics.`,
-          suggestedFollowUps: ['Open Risk Lab', 'Show Supply & Demand zones', 'Generate research report'],
-          action: {
-            type: 'compare_stocks',
-            targetModule: 'compare',
-            tickers: matchedTickers,
-          },
-        });
-      }
+    // 5. Deterministic Live Query: Compare X and Y
+    if (/\bcompare\b/i.test(qLower) && foundEquities.length >= 2) {
+      const items = foundEquities.slice(0, 4);
+      const detail = items
+        .map(
+          (e) =>
+            `${formatEqSpot(e)} [1Y ${e.ytdChangePct >= 0 ? '+' : ''}${e.ytdChangePct.toFixed(
+              1
+            )}%, Sharpe ${e.risk.sharpeRatio.toFixed(2)}, Vol ${e.risk.annualizedVolPct.toFixed(1)}%]`
+        )
+        .join(' vs ');
+      return res.json({
+        reply: `Live comparison — ${detail}. Switched workspace to Company Comparison.`,
+        spokenSummary: `Comparing ${items.map((i) => i.ticker).join(' versus ')} using live cached metrics.`,
+        suggestedFollowUps: ['Open Risk Lab', 'Show Supply & Demand zones', 'Generate research report'],
+        action: {
+          type: 'compare_stocks',
+          targetModule: 'compare',
+          tickers: items.map((i) => i.ticker),
+        },
+      });
     }
 
-    // 4. Deterministic Live Query: Company News for <Company/Ticker>
+    // 6. Deterministic Live Query: Company / Asset News
     if (/\b(news|headlines|articles)\b/i.test(qLower)) {
-      const aliasMap: Record<string, string> = {
-        meta: 'META',
-        facebook: 'META',
-        google: 'GOOGL',
-        alphabet: 'GOOGL',
-        amazon: 'AMZN',
-        apple: 'AAPL',
-        nvidia: 'NVDA',
-        microsoft: 'MSFT',
-        broadcom: 'AVGO',
-        salesforce: 'CRM',
-        tesla: 'TSLA',
-        amd: 'AMD',
-        jpmorgan: 'JPM',
-        reliance: 'RELIANCE',
-      };
-      let targetSym = 'ALL';
-      for (const [k, sym] of Object.entries(aliasMap)) {
-        if (qLower.includes(k)) {
-          targetSym = sym;
-          break;
-        }
-      }
-      if (targetSym === 'ALL') {
-        const directMatch = overview.equities.find((e) =>
-          new RegExp(`\\b${escapeRegExp(e.ticker)}\\b`, 'i').test(command)
-        );
-        if (directMatch) targetSym = directMatch.ticker;
-      }
-
+      const targetSym = foundEquities[0]?.ticker ?? 'ALL';
       const newsFeed = await getAggregatedNewsFeed(false);
       const matched =
         targetSym === 'ALL'
@@ -2405,7 +2664,9 @@ async function startServer() {
 
       return res.json({
         reply: `Live news lookup (${targetSym}):\n${headlinesText}`,
-        spokenSummary: `Found ${matched.length} live headlines for ${targetSym === 'ALL' ? 'global markets' : targetSym}.`,
+        spokenSummary: `Found ${matched.length} live headlines for ${
+          targetSym === 'ALL' ? 'global markets' : targetSym
+        }.`,
         suggestedFollowUps: ['Show top gainers', 'Compare NVDA and AMD', 'Open Market Explorer'],
         action: {
           type: 'open_news',
@@ -2415,8 +2676,12 @@ async function startServer() {
       });
     }
 
-    // 5. Deterministic Live Query: Correlation Breakdown / Regime Shift / Volume Anomaly Detector
-    if (/\b(anomaly|anomalies|regime shift|decoupl|correlation shift|volume spike|unusual volume)\b/i.test(qLower)) {
+    // 7. Deterministic Live Query: Correlation Breakdown / Regime Shift / Volume Anomaly Detector
+    if (
+      /\b(anomaly|anomalies|regime shift|decoupl|correlation|volume spike|unusual volume|risk lab)\b/i.test(
+        qLower
+      )
+    ) {
       const watchTickers = ['NVDA', 'AMD', 'AAPL', 'MSFT', 'JPM', 'GS'];
       const map = new Map(overview.equities.map((e) => [e.ticker, e]));
       const shiftRows: { a: string; b: string; corr5d: number; corr30d: number; delta: number }[] = [];
@@ -2477,37 +2742,102 @@ async function startServer() {
       });
     }
 
+    // 8. Global Indices / Macro Overview
+    if (/\b(global markets|world indices|world map|macro overview|overview)\b/i.test(qLower)) {
+      const idxLine = (overview.globalIndices ?? [])
+        .slice(0, 6)
+        .map((g) => `${g.displayCode} (${g.changePct >= 0 ? '+' : ''}${g.changePct.toFixed(2)}%)`)
+        .join(' · ');
+      return res.json({
+        reply: `Global Market Benchmarks (${overview.liveQuoteCount}/${overview.equities.length} live feeds synced): ${idxLine}.`,
+        spokenSummary: `Global benchmarks synced with ${overview.liveQuoteCount} live instruments.`,
+        suggestedFollowUps: ['Show top gainers', 'Show forex pairs', 'Show futures markets'],
+        action: { type: 'navigate', targetModule: 'overview' },
+      });
+    }
+
+    // 9. Open-ended Multi-Turn Analytical Engine (Gemini)
     const ai = getGeminiClient();
     if (!ai) {
+      if (foundEquities[0]) {
+        const m = foundEquities[0];
+        return res.json({
+          reply: `${m.name} (${m.ticker} · ${m.assetClass}) trades at ${formatEqSpot(m)}, 1Y ${
+            m.ytdChangePct >= 0 ? '+' : ''
+          }${m.ytdChangePct.toFixed(2)}%, Sharpe ${m.risk.sharpeRatio.toFixed(
+            2
+          )}, Vol ${m.risk.annualizedVolPct.toFixed(1)}%. Opening in Market Explorer.`,
+          spokenSummary: `${m.ticker} is at ${m.currentPrice.toFixed(m.priceDecimals ?? 2)}.`,
+          suggestedFollowUps: [`Backtest ${m.ticker} strategy`, `Supply & demand zones for ${m.ticker}`, 'Show top gainers'],
+          action: { type: 'inspect_stock', targetModule: 'markets', tickers: [m.ticker] },
+        });
+      }
       return res.status(503).json({
         error:
-          'GEMINI_API_KEY is not configured for open-ended queries. Deterministic commands ("top gainers", "semiconductor stocks", "compare NVDA and AMD", "company news for Meta") work live without a key.',
+          'GEMINI_API_KEY is not configured for open-ended queries. Deterministic commands ("top gainers", "compare NVDA and AMD", "backtest MNQ1!", "prop firms") work live without a key.',
       });
     }
 
     const currentContext = {
-      activeModule: typeof req.body?.activeModule === 'string' ? req.body.activeModule : 'overview',
-      selectedTicker: typeof req.body?.selectedTicker === 'string' ? req.body.selectedTicker : 'NVDA',
+      activeModule: activeModuleCtx,
+      selectedTicker: selectedTickerCtx,
     };
 
-    const marketSummary = overview.equities.map((e) => ({
-      ticker: e.ticker,
-      name: e.name,
-      sector: e.sector,
-      price: e.currentPrice,
-      dayPct: e.dayChangePct,
-      ytdPct: e.ytdChangePct,
-      pe: e.fundamentals.peRatio,
-      volPct: e.risk.annualizedVolPct,
-      beta: e.risk.beta,
-      sharpe: e.risk.sharpeRatio,
-    }));
+    const rawHistory: unknown[] = Array.isArray(req.body?.history) ? req.body.history : [];
+    const recentHistory = rawHistory
+      .slice(-6)
+      .filter(
+        (h: unknown): h is { role: string; text: string } =>
+          Boolean(h) &&
+          typeof h === 'object' &&
+          typeof (h as { role?: unknown }).role === 'string' &&
+          typeof (h as { text?: unknown }).text === 'string'
+      )
+      .map((h: { role: string; text: string }) => `${h.role === 'user' ? 'User' : 'Jarvis'}: ${h.text.slice(0, 280)}`)
+      .join('\n');
+
+    const compactUniverse = overview.equities
+      .map(
+        (e) =>
+          `${e.ticker}|${e.assetClass}|${e.sector}|${e.currencySymbol ?? '$'}${e.currentPrice.toFixed(
+            e.priceDecimals ?? 2
+          )}|1D:${e.dayChangePct}%|1Y:${e.ytdChangePct}%|PE:${e.fundamentals.peRatio}|Vol:${e.risk.annualizedVolPct}%|Sharpe:${e.risk.sharpeRatio}`
+      )
+      .join('\n');
+
+    const compactIndices = (overview.globalIndices ?? [])
+      .map((g) => `${g.displayCode}(${g.country}):${g.price}(${g.changePct}%)`)
+      .join(', ');
+
+    const validTickerSet = new Set(overview.equities.map((e) => e.ticker));
+    const allowedActionTypes = new Set([
+      'none',
+      'navigate',
+      'inspect_stock',
+      'compare_stocks',
+      'filter_sector',
+      'analyze_risk',
+      'inspect_supply_demand',
+      'open_portfolio',
+      'open_news',
+      'open_prop_firms',
+      'open_screener',
+      'run_backtest',
+      'generate_report',
+      'filter_careers',
+    ]);
 
     try {
       const parsed = await generateGeminiJsonWithFallback(ai, {
-        contents: `User command: "${command}"\nCurrent UI state: ${JSON.stringify(currentContext)}\nPlatform market universe: ${JSON.stringify(marketSummary)}\nSector list: Technology, Communication Services, Financials, Healthcare, Consumer, Industrials, Energy, Materials, Utilities, Real Estate.\nCareer roles available: Internship, Analyst, Associate.\nAll available targetModule values: overview, markets, screener, backtest, compare, sectors, risk, supply_demand, portfolio, reports, news, prop_firms, careers.`,
+        contents: `Current UI state: ${JSON.stringify(currentContext)}
+${recentHistory ? `Recent conversation:\n${recentHistory}\n` : ''}
+Latest user command: "${command}"
+
+Global indices: ${compactIndices}
+Market universe (${overview.equities.length} instruments — ticker|class|sector|price|1D|1Y|PE|Vol|Sharpe):
+${compactUniverse}`,
         systemInstruction:
-          'You are Jarvis, the intelligent assistant inside FinPulse AI, a financial education and market intelligence platform (no live trading). Interpret the user text or voice command, give a clear analytical answer grounded in the supplied market metrics, and choose a single UI action if the user wants to navigate, inspect a stock, screen multi-asset securities, run a strategy backtest, compare stocks, view a sector heatmap, open the risk/correlation lab, inspect supply and demand zones, open portfolio & alerts, read market news, compare prop firms, generate a report, or explore careers. Keep spokenSummary crisp (1-2 sentences suitable for voice synthesis).',
+          'You are Jarvis, the quantitative financial analyst and terminal navigator inside FinPulse AI (educational research platform, no live brokerage execution). Answer clearly and concisely using exact live numbers and currency symbols from the supplied universe. Use prior conversation turns for follow-up references ("it", "that pair", "compare them"). Set action.type and action.targetModule cleanly (never invent tickers outside the universe). Keep spokenSummary under 2 sentences for voice readout.',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
@@ -2528,7 +2858,7 @@ async function startServer() {
                 targetModule: {
                   type: Type.STRING,
                   description:
-                    'One of: overview, markets, screener, backtest, compare, sectors, risk, supply_demand, portfolio, reports, news, prop_firms, careers',
+                    'One of: overview, markets, screener, backtest, compare, sectors, risk, supply_demand, portfolio, sheets, reports, news, prop_firms, careers',
                 },
                 tickers: {
                   type: Type.ARRAY,
@@ -2548,14 +2878,36 @@ async function startServer() {
       if (typeof parsed.reply !== 'string' || !parsed.reply.trim()) {
         throw new Error('Incomplete AI assistant payload');
       }
-      return res.json(parsed);
+      const rawAction = (parsed.action ?? {}) as Record<string, unknown>;
+      const cleanType =
+        typeof rawAction.type === 'string' && allowedActionTypes.has(rawAction.type)
+          ? rawAction.type
+          : 'none';
+      const cleanTickers = Array.isArray(rawAction.tickers)
+        ? rawAction.tickers
+            .map((t) => String(t).toUpperCase())
+            .filter((t) => validTickerSet.has(t))
+            .slice(0, 4)
+        : undefined;
+
+      return res.json({
+        reply: parsed.reply,
+        spokenSummary:
+          typeof parsed.spokenSummary === 'string' && parsed.spokenSummary.trim()
+            ? parsed.spokenSummary
+            : parsed.reply.slice(0, 180),
+        suggestedFollowUps: Array.isArray(parsed.suggestedFollowUps)
+          ? parsed.suggestedFollowUps.slice(0, 4).map(String)
+          : ['Show top gainers', 'Check correlation anomalies', 'Open Market Screener'],
+        action: {
+          ...rawAction,
+          type: cleanType,
+          tickers: cleanTickers,
+        },
+      });
     } catch (err) {
-      // Deterministic fallback lookup if Gemini is temporarily busy
-      const matched = overview.equities.find((e) =>
-        new RegExp(`\\b${escapeRegExp(e.ticker)}\\b`, 'i').test(command) ||
-        qLower.includes(e.name.toLowerCase().split(' ')[0])
-      );
-      if (matched) {
+      if (foundEquities[0]) {
+        const matched = foundEquities[0];
         const sym = matched.currencySymbol ?? '$';
         const dec = matched.priceDecimals ?? 2;
         return res.json({
@@ -2570,7 +2922,7 @@ async function startServer() {
           )}%). Opening ${matched.ticker} in Market Explorer.`,
           spokenSummary: `${matched.ticker} is currently at ${matched.currentPrice.toFixed(
             dec
-          )}, up or down ${matched.dayChangePct.toFixed(2)} percent today.`,
+          )}, moving ${matched.dayChangePct.toFixed(2)} percent today.`,
           suggestedFollowUps: ['Show top gainers', `Company news for ${matched.ticker}`, 'Compare NVDA and AMD'],
           action: { type: 'inspect_stock', targetModule: 'markets', tickers: [matched.ticker] },
         });
@@ -2664,6 +3016,24 @@ async function startServer() {
     });
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      console.error('Unhandled Express error:', err instanceof Error ? err.message : err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Internal server error.' });
+      }
+    }
+  );
+
   if (process.env.NODE_ENV !== 'production') {
     if (process.env.DISABLE_HMR === undefined) {
       process.env.DISABLE_HMR = 'true';
@@ -2698,8 +3068,14 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        maxAge: '1h',
+        index: false,
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

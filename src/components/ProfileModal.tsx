@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Check, ShieldCheck, User, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Download, ShieldCheck, Upload, User, X } from 'lucide-react';
 import type { AuthUser } from '../types/finance';
 
 interface ProfileModalProps {
@@ -21,6 +21,13 @@ const MARKET_FOCUSES = [
 ];
 
 const WORKSPACE_PROFILE_KEY = 'finpulse_guest_profile';
+const BACKUP_KEYS = [
+  'finpulse_guest_profile',
+  'finpulse_positions_guest',
+  'finpulse_alerts_guest',
+  'finpulse_watchlist',
+  'finpulse_saved_careers',
+] as const;
 
 export function ProfileModal({
   isOpen,
@@ -58,6 +65,9 @@ export function ProfileModal({
   const [bio, setBio] = useState(authUser?.bio ?? savedDefaults.bio ?? '');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,6 +83,8 @@ export function ProfileModal({
     setCurrencyPreference(authUser?.currencyPreference ?? saved.currencyPreference ?? 'USD');
     setBio(authUser?.bio ?? saved.bio ?? '');
     setSavedNotice(false);
+    setBackupNotice(null);
+    setBackupError(null);
   }, [isOpen, authUser]);
 
   if (!isOpen) return null;
@@ -110,6 +122,65 @@ export function ProfileModal({
     setTimeout(() => setSavedNotice(false), 2200);
   };
 
+  const handleExportBackup = () => {
+    setBackupError(null);
+    const data: Record<string, unknown> = {};
+    for (const key of BACKUP_KEYS) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw !== null) {
+          data[key] = JSON.parse(raw);
+        }
+      } catch {}
+    }
+    const payload = {
+      app: 'FinPulse AI',
+      exportedAt: new Date().toISOString(),
+      workspace: data,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `finpulse-workspace-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setBackupNotice('Workspace backup downloaded.');
+    setTimeout(() => setBackupNotice(null), 2600);
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBackupError(null);
+    setBackupNotice(null);
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as { workspace?: Record<string, unknown> };
+      if (!parsed || typeof parsed.workspace !== 'object' || !parsed.workspace) {
+        throw new Error('Invalid FinPulse backup file format.');
+      }
+      let restoredKeys = 0;
+      for (const key of BACKUP_KEYS) {
+        if (key in parsed.workspace && parsed.workspace[key] !== undefined) {
+          localStorage.setItem(key, JSON.stringify(parsed.workspace[key]));
+          restoredKeys += 1;
+        }
+      }
+      if (restoredKeys === 0) {
+        throw new Error('No recognized workspace data found in backup.');
+      }
+      setBackupNotice('Backup restored. Reloading workspace...');
+      setTimeout(() => window.location.reload(), 650);
+    } catch (err) {
+      setBackupError(err instanceof Error ? err.message : 'Unable to import backup file.');
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#000000]/75 backdrop-blur-xs"
@@ -117,7 +188,7 @@ export function ProfileModal({
       aria-modal="true"
       aria-label="Workspace Profile & Preferences"
     >
-      <div className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 dark:border-[#222222] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -126,10 +197,10 @@ export function ProfileModal({
             </div>
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-[#F8FAFC]">
-                Workspace Profile &amp; Preferences
+                Workspace Profile &amp; Backup
               </h2>
               <p className="text-xs font-mono text-slate-500 dark:text-[#94A3B8]">
-                Saved automatically in browser workspace
+                Saved locally in browser · Export anytime
               </p>
             </div>
           </div>
@@ -265,6 +336,46 @@ export function ProfileModal({
               placeholder="Macro themes, covered sectors, or risk targets..."
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
             />
+          </div>
+
+          {/* Portable Workspace Backup & Restore */}
+          <div className="pt-3 border-t border-slate-200 dark:border-[#222222] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                Transfer portfolio, alerts, watchlists &amp; saved roles across browsers:
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#171717] transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <span>Export Backup</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#171717] transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#10B981]" />
+                  <span>Import Backup</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleImportBackup}
+                  className="hidden"
+                />
+              </div>
+            </div>
+            {backupNotice && (
+              <div className="text-xs font-medium text-[#10B981]">{backupNotice}</div>
+            )}
+            {backupError && (
+              <div className="text-xs font-medium text-[#F43F5E]">{backupError}</div>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-200 dark:border-[#222222] flex items-center justify-end gap-2.5">

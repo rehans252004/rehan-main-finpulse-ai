@@ -239,7 +239,8 @@ export function SectorHeatmapView({
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-sm font-bold">{eq.ticker}</span>
                         <span className="text-xs font-normal opacity-90 tabular-nums">
-                          ${eq.currentPrice.toFixed(2)}
+                          {eq.currencySymbol ?? '$'}
+                          {eq.currentPrice.toFixed(eq.priceDecimals ?? 2)}
                         </span>
                       </div>
                       <div className="mt-2 flex items-baseline justify-between gap-2">

@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Pause,
   Play,
+  Search,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ export function OverviewView({
   const [activeIndexPos, setActiveIndexPos] = useState(4);
   const [paused, setPaused] = useState(false);
   const [directoryTab, setDirectoryTab] = useState<AssetClass>('US Equities');
+  const [directoryQuery, setDirectoryQuery] = useState('');
   const shouldReduceMotion = useReducedMotion();
 
   const indices = overview.globalIndices ?? [];
@@ -132,10 +134,18 @@ export function OverviewView({
     return { advancers, decliners };
   }, [indices]);
 
-  const directoryItems = useMemo(
-    () => overview.equities.filter((e) => e.assetClass === directoryTab),
-    [overview.equities, directoryTab]
-  );
+  const directoryItems = useMemo(() => {
+    const q = directoryQuery.trim().toLowerCase();
+    return overview.equities.filter((e) => {
+      if (e.assetClass !== directoryTab) return false;
+      if (!q) return true;
+      return (
+        e.ticker.toLowerCase().includes(q) ||
+        e.name.toLowerCase().includes(q) ||
+        e.industry.toLowerCase().includes(q)
+      );
+    });
+  }, [overview.equities, directoryTab, directoryQuery]);
 
   const assetCounts = useMemo(() => {
     const counts: Record<AssetClass, number> = {
@@ -643,7 +653,10 @@ export function OverviewView({
                     </div>
                     <div className="mt-0.5 text-xs font-normal text-slate-500 dark:text-[#94A3B8]">
                       {currency}
-                      {eq.currentPrice.toFixed(decimals)}
+                      {eq.currentPrice.toLocaleString('en-US', {
+                        minimumFractionDigits: decimals,
+                        maximumFractionDigits: decimals,
+                      })}
                     </div>
                   </div>
                 </motion.button>
@@ -711,7 +724,10 @@ export function OverviewView({
                     </div>
                     <div className="mt-0.5 text-xs font-normal text-slate-500 dark:text-[#94A3B8]">
                       {currency}
-                      {eq.currentPrice.toFixed(decimals)}
+                      {eq.currentPrice.toLocaleString('en-US', {
+                        minimumFractionDigits: decimals,
+                        maximumFractionDigits: decimals,
+                      })}
                     </div>
                   </div>
                 </motion.button>
@@ -733,14 +749,28 @@ export function OverviewView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={directoryQuery}
+                onChange={(e) => setDirectoryQuery(e.target.value)}
+                placeholder={`Filter ${directoryTab.toLowerCase()}...`}
+                aria-label="Filter directory instruments"
+                className="w-44 sm:w-52 pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
+              />
+            </div>
             {(
               ['US Equities', 'Indian Market', 'Crypto', 'Forex', 'Futures'] as AssetClass[]
             ).map((tab) => (
               <button
                 key={tab}
                 type="button"
-                onClick={() => setDirectoryTab(tab)}
+                onClick={() => {
+                  setDirectoryTab(tab);
+                  setDirectoryQuery('');
+                }}
                 className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                   directoryTab === tab
                     ? 'border-transparent ai-cta'

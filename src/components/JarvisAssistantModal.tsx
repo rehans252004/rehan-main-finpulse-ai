@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Send, Volume2, VolumeX, X, Loader2 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import {
+  Loader2,
+  Mic,
+  MicOff,
+  RotateCcw,
+  Send,
+  Terminal,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import type {
   ActiveModule,
   AssistantAction,
@@ -20,6 +31,7 @@ interface ChatTurn {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  spokenSummary?: string;
   actionSummary?: string | null;
   followUps?: string[];
 }
@@ -52,11 +64,18 @@ const SAMPLE_PROMPTS = [
   'Show top gainers',
   'Check correlation anomalies',
   'Compare NVDA and AMD',
-  'Semiconductor stocks',
-  'Company news for Meta',
-  'Backtest NVDA strategy performance',
-  'Open multi-asset Market Screener',
+  'Backtest MNQ1! strategy',
+  'EURUSD supply & demand zones',
+  'Open Prop Firm Match',
+  'Show quant internships',
 ];
+
+const INITIAL_TURN: ChatTurn = {
+  id: 'welcome',
+  role: 'assistant',
+  text: 'Jarvis Terminal Assistant ready across 212 live Equities, FX, Crypto & Futures. Ask analytical follow-ups, run backtests, scan supply/demand zones, check ATS careers, or navigate any module by text or voice.',
+  followUps: SAMPLE_PROMPTS.slice(0, 4),
+};
 
 export function JarvisAssistantModal({
   isOpen,
@@ -66,28 +85,20 @@ export function JarvisAssistantModal({
   onExecuteAction,
   onLogQuery,
 }: JarvisAssistantModalProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [turns, setTurns] = useState<ChatTurn[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: 'FinPulse Assistant ready. Ask for market metrics, company comparisons, sector heatmaps, risk diagnostics, research reports, or finance career opportunities using text or voice.',
-      followUps: SAMPLE_PROMPTS.slice(0, 3),
-    },
-  ]);
+  const [turns, setTurns] = useState<ChatTurn[]>([INITIAL_TURN]);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 60);
-    } else {
+    if (!isOpen) {
       if (recognitionRef.current && isListening) {
         recognitionRef.current.stop();
         setIsListening(false);
@@ -95,8 +106,19 @@ export function JarvisAssistantModal({
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
+      return;
     }
-  }, [isOpen]);
+
+    setTimeout(() => inputRef.current?.focus(), 60);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isListening, onClose]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -104,14 +126,27 @@ export function JarvisAssistantModal({
     }
   }, [turns, loading]);
 
-  const speakText = (text: string) => {
-    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+  const speakText = (text: string, force = false) => {
+    if (
+      (!voiceEnabled && !force) ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    ) {
       return;
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1.03;
     window.speechSynthesis.speak(utterance);
+  };
+
+  const resetChat = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setTurns([INITIAL_TURN]);
+    setVoiceError(null);
+    inputRef.current?.focus();
   };
 
   const submitCommand = async (rawText: string) => {
@@ -125,6 +160,12 @@ export function JarvisAssistantModal({
       role: 'user',
       text: command,
     };
+
+    const historyPayload = turns
+      .filter((t) => t.id !== 'welcome')
+      .slice(-6)
+      .map((t) => ({ role: t.role, text: t.text }));
+
     setTurns((prev) => [...prev, userTurn]);
     setLoading(true);
 
@@ -136,6 +177,7 @@ export function JarvisAssistantModal({
           command,
           activeModule,
           selectedTicker,
+          history: historyPayload,
         }),
       });
       if (!res.ok || !res.data) {
@@ -156,6 +198,7 @@ export function JarvisAssistantModal({
         id: `a_${Date.now()}`,
         role: 'assistant',
         text: payload.reply,
+        spokenSummary: payload.spokenSummary,
         actionSummary,
         followUps: payload.suggestedFollowUps,
       };
@@ -236,24 +279,44 @@ export function JarvisAssistantModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#000000]/65 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end bg-[#000000]/70 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="FinPulse AI Assistant"
+      aria-label="Jarvis AI Command Assistant"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-lg bg-white dark:bg-[#0A0A0A] border-l border-slate-200 dark:border-[#222222] h-full flex flex-col shadow-2xl">
+      <motion.div
+        initial={shouldReduceMotion ? false : { opacity: 0, x: 28 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-lg bg-white dark:bg-[#0A0A0A] border-l border-slate-200 dark:border-[#222222] h-full flex flex-col shadow-2xl"
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-[#222222] flex items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-base font-bold text-slate-900 dark:text-[#F8FAFC]">
-              FinPulse <span className="text-[#38BDF8]">AI</span> Command Assistant
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-              Voice &amp; text navigation, market queries, and analytical workflows
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Terminal className="w-4 h-4 text-[#38BDF8] shrink-0" />
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-[#F8FAFC] truncate">
+                Jarvis <span className="text-[#38BDF8]">AI</span> Terminal
+              </h2>
+            </div>
+            <p className="mt-0.5 text-[11px] font-mono text-slate-500 dark:text-[#94A3B8] truncate">
+              Context: {activeModule} · {selectedTicker} · Multi-turn memory active
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={resetChat}
+              aria-label="Reset Jarvis conversation"
+              title="Reset conversation"
+              className="p-2 rounded-lg border border-slate-200 dark:border-[#222222] text-slate-600 dark:text-[#94A3B8] hover:bg-slate-50 dark:hover:bg-[#171717] transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -264,7 +327,7 @@ export function JarvisAssistantModal({
                 }
               }}
               aria-label={voiceEnabled ? 'Mute voice readout' : 'Enable voice readout'}
-              title={voiceEnabled ? 'Voice readout on' : 'Voice readout off'}
+              title={voiceEnabled ? 'Auto voice readout on' : 'Auto voice readout off'}
               className={`p-2 rounded-lg border text-xs transition-colors ${
                 voiceEnabled
                   ? 'border-[#38BDF8] bg-[#38BDF8]/15 text-sky-700 dark:text-[#38BDF8]'
@@ -277,7 +340,8 @@ export function JarvisAssistantModal({
               type="button"
               onClick={onClose}
               aria-label="Close AI Assistant"
-              className="p-2 rounded-lg border border-slate-200 dark:border-[#222222] text-slate-600 dark:text-[#94A3B8] hover:bg-slate-50 dark:hover:bg-[#171717]"
+              title="Close (Esc)"
+              className="p-2 rounded-lg border border-slate-200 dark:border-[#222222] text-slate-600 dark:text-[#94A3B8] hover:bg-slate-50 dark:hover:bg-[#171717] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -294,13 +358,26 @@ export function JarvisAssistantModal({
               }`}
             >
               <div
-                className={`max-w-[90%] rounded-xl px-4 py-3 text-sm leading-relaxed ${
+                className={`max-w-[92%] rounded-xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line ${
                   turn.role === 'user'
                     ? 'ai-cta'
                     : 'bg-slate-100 dark:bg-[#000000] text-slate-800 dark:text-[#F8FAFC] border border-slate-200 dark:border-[#222222]'
                 }`}
               >
-                {turn.text}
+                <div className="flex items-start justify-between gap-2">
+                  <span className="flex-1">{turn.text}</span>
+                  {turn.role === 'assistant' && turn.id !== 'welcome' && (
+                    <button
+                      type="button"
+                      onClick={() => speakText(turn.spokenSummary || turn.text, true)}
+                      title="Read response aloud"
+                      aria-label="Read response aloud"
+                      className="mt-0.5 p-1 rounded text-slate-400 hover:text-[#38BDF8] transition-colors shrink-0"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
                 {turn.actionSummary && (
                   <div className="mt-2 pt-2 border-t border-slate-200 dark:border-[#222222] text-xs font-mono text-sky-700 dark:text-[#38BDF8]">
                     Action executed: {turn.actionSummary}
@@ -326,25 +403,25 @@ export function JarvisAssistantModal({
           ))}
 
           {loading && (
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-[#38BDF8]">
+            <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-[#38BDF8]">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Processing financial query...
+              <span>Jarvis analyzing live market feed...</span>
             </div>
           )}
         </div>
 
         {/* Quick Commands Bar */}
         <div className="px-5 py-2.5 border-t border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000]">
-          <div className="text-xs font-medium text-slate-500 dark:text-[#8E8E93] mb-1.5">
-            Sample Commands
+          <div className="text-[11px] font-medium text-slate-500 dark:text-[#8E8E93] mb-1.5">
+            Quick Terminal Commands
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {SAMPLE_PROMPTS.slice(0, 3).map((sample) => (
+            {SAMPLE_PROMPTS.slice(0, 5).map((sample) => (
               <button
                 key={sample}
                 type="button"
                 onClick={() => submitCommand(sample)}
-                className="px-2.5 py-1 text-xs rounded-md bg-white dark:bg-[#0A0A0A] border border-slate-200 dark:border-[#222222] text-slate-700 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#171717]"
+                className="px-2.5 py-1 text-xs rounded-md bg-white dark:bg-[#0A0A0A] border border-slate-200 dark:border-[#222222] text-slate-700 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-[#F8FAFC] hover:border-[#38BDF8]/40 transition-colors"
               >
                 {sample}
               </button>
@@ -385,9 +462,9 @@ export function JarvisAssistantModal({
               placeholder={
                 isListening
                   ? 'Listening for voice command...'
-                  : 'Ask FinPulse or issue a navigation command...'
+                  : 'Ask Jarvis or navigate (e.g. Backtest MNQ1!)...'
               }
-              aria-label="FinPulse AI command input"
+              aria-label="Jarvis AI command input"
               className="flex-1 px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
             />
 
@@ -401,7 +478,7 @@ export function JarvisAssistantModal({
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }

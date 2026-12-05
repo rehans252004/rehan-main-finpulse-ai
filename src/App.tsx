@@ -15,6 +15,7 @@ import {
   Moon,
   Newspaper,
   PieChart,
+  RefreshCw,
   SlidersHorizontal,
   Sun,
   Terminal,
@@ -32,6 +33,7 @@ import type {
   SectorName,
   SystemMetrics,
 } from './types/finance';
+import { CaptchaGate } from './components/CaptchaGate';
 import { DashboardEntrance } from './components/DashboardEntrance';
 import { OverviewView } from './components/OverviewView';
 import { MarketAnalysisView } from './components/MarketAnalysisView';
@@ -76,11 +78,14 @@ const NAV_ITEMS: {
 
 export default function App() {
   const prefersReducedMotion = useReducedMotion();
+  const [captchaVerified, setCaptchaVerified] = useState<boolean>(false);
   const [showEntrance, setShowEntrance] = useState<boolean>(true);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
 
   const [overview, setOverview] = useState<MarketOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshingOverview, setRefreshingOverview] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeModule, setActiveModule] = useState<ActiveModule>('overview');
@@ -128,34 +133,49 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    const fetchOverview = async () => {
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const res = await safeFetchJson<MarketOverviewPayload>('/api/market/overview');
-        if (!res.ok || !res.data) {
-          throw new Error(res.errorMessage || 'Failed to load financial analytics data');
-        }
-        if (active) {
-          setOverview(res.data);
-        }
-      } catch (err) {
-        if (active) {
-          setLoadError(
-            err instanceof Error ? err.message : 'Unable to connect to FinPulse backend'
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
+  const fetchOverviewData = useCallback(async (forceRefresh = false, silent = false) => {
+    if (!silent) {
+      if (forceRefresh) {
+        setRefreshingOverview(true);
+      } else {
+        setLoading(true);
       }
-    };
-    fetchOverview();
-    return () => {
-      active = false;
-    };
+    } else if (forceRefresh) {
+      setRefreshingOverview(true);
+    }
+    if (!silent) setLoadError(null);
+    try {
+      const url = forceRefresh ? '/api/market/overview?refresh=1' : '/api/market/overview';
+      const res = await safeFetchJson<MarketOverviewPayload>(url);
+      if (!res.ok || !res.data) {
+        throw new Error(res.errorMessage || 'Failed to load financial analytics data');
+      }
+      setOverview(res.data);
+      setLastSyncedAt(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+      setLoadError(null);
+    } catch (err) {
+      if (!silent) {
+        setLoadError(
+          err instanceof Error ? err.message : 'Unable to connect to FinPulse backend'
+        );
+      }
+    } finally {
+      setLoading(false);
+      setRefreshingOverview(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchOverviewData(false, false);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchOverviewData(true, true);
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [fetchOverviewData]);
 
   const refreshSystemMetrics = useCallback(() => {
     setMetricsRefreshing(true);
@@ -202,6 +222,10 @@ export default function App() {
     try {
       localStorage.setItem('finpulse_alerts_guest', JSON.stringify(next));
     } catch {}
+  }, []);
+
+  const handleCaptchaVerified = useCallback(() => {
+    setCaptchaVerified(true);
   }, []);
 
   const handleEntranceComplete = useCallback(() => {
@@ -335,22 +359,27 @@ export default function App() {
   );
 
   const activeNavMeta = NAV_ITEMS.find((n) => n.id === activeModule) ?? NAV_ITEMS[0];
-  const entranceActive = showEntrance && !prefersReducedMotion;
+  const entranceActive = captchaVerified && showEntrance && !prefersReducedMotion;
+  const gateOrEntranceActive = !captchaVerified || entranceActive;
 
   return (
     <>
       <AnimatePresence>
+        {!captchaVerified && <CaptchaGate onVerified={handleCaptchaVerified} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {entranceActive && <DashboardEntrance onComplete={handleEntranceComplete} />}
       </AnimatePresence>
 
-      <motion.div
-        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-        animate={entranceActive ? { opacity: 0.25, y: 10 } : { opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-        className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-[#F8FAFC]"
-      >
+      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-[#F8FAFC]">
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 border-b border-slate-200 dark:border-[#222222] bg-white/90 obsidian-glass flex items-center justify-between gap-8 print:hidden">
+      <motion.header
+        initial={prefersReducedMotion ? false : { opacity: 0, y: -10 }}
+        animate={gateOrEntranceActive ? { opacity: 0, y: -10 } : { opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+        className="sticky top-0 z-30 h-14 px-4 sm:px-6 border-b border-slate-200 dark:border-[#222222] bg-white/90 obsidian-glass flex items-center justify-between gap-8 print:hidden"
+      >
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -420,12 +449,17 @@ export default function App() {
             <span>Jarvis AI</span>
           </button>
         </div>
-      </header>
+      </motion.header>
 
       {/* Workspace Body: Sidebar + Main Viewport */}
       <div className="flex-1 flex min-h-0">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex w-64 shrink-0 flex-col justify-between border-r border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] p-4 print:hidden">
+        <motion.aside
+          initial={prefersReducedMotion ? false : { opacity: 0, x: -16 }}
+          animate={gateOrEntranceActive ? { opacity: 0, x: -16 } : { opacity: 1, x: 0 }}
+          transition={{ duration: 0.48, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          className="hidden lg:flex w-64 shrink-0 flex-col justify-between border-r border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] p-4 print:hidden"
+        >
           <div className="space-y-4">
             {/* Profile Box */}
             <div className="p-3 rounded-xl border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000]">
@@ -499,7 +533,7 @@ export default function App() {
               Jarvis ready · Research mode
             </div>
           </div>
-        </aside>
+        </motion.aside>
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
@@ -560,7 +594,12 @@ export default function App() {
         )}
 
         {/* Main Content Viewport */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1440px] flex flex-col justify-between">
+        <motion.main
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+          animate={gateOrEntranceActive ? { opacity: 0, y: 18 } : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.52, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+          className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1440px] flex flex-col justify-between"
+        >
           <div>
           <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-[#222222] print:hidden">
             <div>
@@ -574,11 +613,31 @@ export default function App() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-[#8E8E93]">
+            <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-[#8E8E93]">
+              {overview && (
+                <button
+                  type="button"
+                  onClick={() => fetchOverviewData(true, false)}
+                  disabled={refreshingOverview}
+                  title="Refresh live market quotes"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] text-slate-700 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-[#F8FAFC] hover:border-[#38BDF8]/50 transition-colors whitespace-nowrap shrink-0 tabular-nums"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-[#38BDF8] ${refreshingOverview ? 'animate-spin' : ''}`}
+                  />
+                  <span>
+                    {refreshingOverview
+                      ? 'Syncing quotes...'
+                      : lastSyncedAt
+                        ? `Quotes ${lastSyncedAt}`
+                        : 'Sync Quotes'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setIsDark((prev) => !prev)}
-                className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-[#222222] text-slate-700 dark:text-[#F8FAFC]"
+                className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-[#222222] text-slate-700 dark:text-[#F8FAFC] whitespace-nowrap shrink-0"
               >
                 {isDark ? <Sun className="w-3.5 h-3.5 text-[#38BDF8]" /> : <Moon className="w-3.5 h-3.5" />}
                 <span>{isDark ? 'Light' : 'Dark'}</span>
@@ -592,11 +651,24 @@ export default function App() {
               <div className="h-96 bg-white dark:bg-[#0A0A0A] border border-slate-200 dark:border-[#222222] rounded-xl" />
             </div>
           ) : loadError || !overview ? (
-            <div className="p-6 rounded-xl border border-[#F43F5E]/40 bg-[#F43F5E]/12 text-sm text-rose-700 dark:text-[#F8FAFC]">
-              {loadError || 'Unable to load market intelligence dataset.'}
+            <div className="p-6 rounded-xl border border-[#F43F5E]/40 bg-[#F43F5E]/12 text-sm text-rose-700 dark:text-[#F8FAFC] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <span>{loadError || 'Unable to load market intelligence dataset.'}</span>
+              <button
+                type="button"
+                onClick={() => fetchOverviewData(true, false)}
+                className="ai-cta inline-flex items-center gap-1.5 px-4 py-2 text-xs rounded-lg whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry Connection</span>
+              </button>
             </div>
           ) : (
-            <>
+            <motion.div
+              key={activeModule}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            >
               {activeModule === 'overview' && (
                 <OverviewView
                   overview={overview}
@@ -777,14 +849,14 @@ export default function App() {
                   initialQuery={careerQuery}
                 />
               )}
-            </>
+            </motion.div>
           )}
           </div>
 
           <footer className="mt-10 pt-4 border-t border-slate-200 dark:border-[#222222] text-xs font-normal text-slate-500 dark:text-[#8E8E93] print:mt-6">
             Market quotes reflect live Yahoo Finance index &amp; equity feeds where available or fallback model series. Verify critical figures with the primary exchange. Educational research only; not investment advice.
           </footer>
-        </main>
+        </motion.main>
       </div>
 
       <JarvisAssistantModal
@@ -814,7 +886,7 @@ export default function App() {
         onRefresh={refreshSystemMetrics}
         refreshing={metricsRefreshing}
       />
-    </motion.div>
+    </div>
     </>
   );
 }

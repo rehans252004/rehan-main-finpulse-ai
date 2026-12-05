@@ -454,7 +454,13 @@ export function PortfolioAlertsView({
                               : 'text-[#F43F5E]'
                           }`}
                         >
-                          {item.pnl >= 0 ? '+' : ''}{sym}{item.pnl.toFixed(2)} ({item.pnlPct >= 0 ? '+' : ''}
+                          {item.pnl >= 0 ? '+' : '-'}
+                          {sym}
+                          {Math.abs(item.pnl).toLocaleString('en-US', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          ({item.pnlPct >= 0 ? '+' : ''}
                           {item.pnlPct.toFixed(2)}%)
                         </td>
                         <td className="py-3 px-4 text-right">
