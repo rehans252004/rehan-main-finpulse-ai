@@ -350,6 +350,18 @@ export interface CareerOpportunity {
   companyWebsite: string;
   sourceBoard: string;
   isLive: boolean;
+  publishedTimestamp?: number;
+}
+
+export interface CareerFeedStats {
+  totalRoles: number;
+  liveRoles: number;
+  firmsCount: number;
+  internshipCount: number;
+  remoteCount: number;
+  sourcesActive: string[];
+  availableFirms: { firm: string; count: number }[];
+  regionBreakdown: Record<CareerRegion, number>;
 }
 
 export interface CareerPortal {

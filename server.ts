@@ -1648,6 +1648,8 @@ async function startServer() {
     const roleType = typeof req.query.roleType === 'string' ? req.query.roleType : 'All';
     const domain = typeof req.query.domain === 'string' ? req.query.domain : 'All';
     const region = typeof req.query.region === 'string' ? req.query.region : 'All';
+    const workMode = typeof req.query.workMode === 'string' ? req.query.workMode : 'All';
+    const firm = typeof req.query.firm === 'string' ? req.query.firm : 'All';
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
 
@@ -1656,9 +1658,11 @@ async function startServer() {
       if (roleType !== 'All' && item.roleType !== roleType) return false;
       if (domain !== 'All' && item.domain !== domain) return false;
       if (region !== 'All' && item.region !== region) return false;
+      if (workMode !== 'All' && item.workMode !== workMode) return false;
+      if (firm !== 'All' && item.firm !== firm) return false;
       if (q) {
         const haystack =
-          `${item.title} ${item.firm} ${item.domain} ${item.technicalSkills.join(' ')} ${item.location} ${item.region}`.toLowerCase();
+          `${item.title} ${item.firm} ${item.domain} ${item.technicalSkills.join(' ')} ${item.location} ${item.region} ${item.sourceBoard}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -1669,6 +1673,7 @@ async function startServer() {
       portals: feed.portals,
       liveCount: feed.liveCount,
       syncedAt: feed.syncedAt,
+      stats: feed.stats,
     });
   });
 
