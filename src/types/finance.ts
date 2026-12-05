@@ -8,6 +8,7 @@ export type ActiveModule =
   | 'risk'
   | 'supply_demand'
   | 'portfolio'
+  | 'sheets'
   | 'reports'
   | 'news'
   | 'prop_firms'

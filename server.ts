@@ -643,26 +643,67 @@ async function fetchDynamicYahooInstrument(rawSymbol: string): Promise<StockEqui
     const sortedRets = [...activeRets].sort((a, b) => a - b);
     const var95 = Math.abs(sortedRets[Math.floor(0.05 * sortedRets.length)] ?? 0) * 100;
 
+    const FUTURES_EXCHANGE_PREFIX: Record<string, string> = {
+      ES: 'CME_MINI',
+      MES: 'CME_MINI',
+      NQ: 'CME_MINI',
+      MNQ: 'CME_MINI',
+      RTY: 'CME_MINI',
+      M2K: 'CME_MINI',
+      YM: 'CBOT_MINI',
+      MYM: 'CBOT_MINI',
+      ZN: 'CBOT',
+      ZB: 'CBOT',
+      ZF: 'CBOT',
+      ZT: 'CBOT',
+      ZC: 'CBOT',
+      ZW: 'CBOT',
+      ZS: 'CBOT',
+      GC: 'COMEX',
+      MGC: 'COMEX',
+      SI: 'COMEX',
+      SIL: 'COMEX',
+      HG: 'COMEX',
+      CL: 'NYMEX',
+      MCL: 'NYMEX',
+      NG: 'NYMEX',
+      RB: 'NYMEX',
+      HO: 'NYMEX',
+      '6E': 'CME',
+      M6E: 'CME',
+      '6J': 'CME',
+      '6B': 'CME',
+      '6A': 'CME',
+      '6C': 'CME',
+      '6S': 'CME',
+      '6N': 'CME',
+    };
+
     const exchRaw = (meta.exchangeName || '').toUpperCase();
+    const cleanTvTicker = sym.replace(/\.NS$|\.BO$|=X$|=F$|1!$|-USD$/i, '').toUpperCase();
+    const futuresPrefix = FUTURES_EXCHANGE_PREFIX[cleanTvTicker] || 'CME_MINI';
     const exchangePrefix =
-      assetClass === 'Crypto'
-        ? 'BINANCE'
-        : assetClass === 'Forex'
-          ? 'FX'
-          : assetClass === 'Indian Market'
-            ? 'NSE'
-            : exchRaw.includes('NYQ') || exchRaw.includes('NYSE')
-              ? 'NYSE'
-              : 'NASDAQ';
-    const cleanTvTicker = sym.replace(/\.NS$|\.BO$|=X$|=F$|-USD$/i, '');
+      assetClass === 'Futures'
+        ? futuresPrefix
+        : assetClass === 'Crypto'
+          ? 'BINANCE'
+          : assetClass === 'Forex'
+            ? 'FX'
+            : assetClass === 'Indian Market'
+              ? 'NSE'
+              : exchRaw.includes('NYQ') || exchRaw.includes('NYSE')
+                ? 'NYSE'
+                : 'NASDAQ';
     const tvSymbol =
-      assetClass === 'Crypto'
-        ? `BINANCE:${cleanTvTicker}USDT`
-        : assetClass === 'Forex'
-          ? `FX:${cleanTvTicker}`
-          : assetClass === 'Indian Market'
-            ? `NSE:${cleanTvTicker}`
-            : `${exchangePrefix}:${cleanTvTicker}`;
+      assetClass === 'Futures'
+        ? `${futuresPrefix}:${cleanTvTicker}1!`
+        : assetClass === 'Crypto'
+          ? `BINANCE:${cleanTvTicker}USDT`
+          : assetClass === 'Forex'
+            ? `FX:${cleanTvTicker}`
+            : assetClass === 'Indian Market'
+              ? `NSE:${cleanTvTicker}`
+              : `${exchangePrefix}:${cleanTvTicker}`;
 
     const dayChangePct =
       typeof meta.previousClose === 'number' && meta.previousClose > 0
@@ -1441,7 +1482,9 @@ async function startServer() {
     const existing = overview.equities.find(
       (e) =>
         e.ticker.toUpperCase() === symbol ||
-        (e.yahooSymbol && e.yahooSymbol.toUpperCase() === symbol)
+        e.ticker.toUpperCase() === `${symbol}1!` ||
+        (e.yahooSymbol && e.yahooSymbol.toUpperCase() === symbol) ||
+        (e.yahooSymbol && e.yahooSymbol.toUpperCase() === `${symbol}=F`)
     );
     if (existing) {
       return res.json({ instrument: existing });

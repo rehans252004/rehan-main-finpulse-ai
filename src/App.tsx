@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   BarChart3,
   Briefcase,
   Building2,
+  FileSpreadsheet,
   FileText,
   GitCompare,
   Home,
   Layers,
   LayoutGrid,
-  LogIn,
-  LogOut,
   Menu,
   Moon,
   Newspaper,
@@ -32,7 +32,7 @@ import type {
   SectorName,
   SystemMetrics,
 } from './types/finance';
-import { AuthScreen } from './components/AuthScreen';
+import { DashboardEntrance } from './components/DashboardEntrance';
 import { OverviewView } from './components/OverviewView';
 import { MarketAnalysisView } from './components/MarketAnalysisView';
 import { ScreenerView } from './components/ScreenerView';
@@ -42,6 +42,7 @@ import { SectorHeatmapView } from './components/SectorHeatmapView';
 import { RiskCorrelationLabView } from './components/RiskCorrelationLabView';
 import { SupplyDemandView } from './components/SupplyDemandView';
 import { PortfolioAlertsView } from './components/PortfolioAlertsView';
+import { GoogleSheetsView } from './components/GoogleSheetsView';
 import { ResearchReportsView } from './components/ResearchReportsView';
 import { MarketNewsView } from './components/MarketNewsView';
 import { PropFirmMatchingView } from './components/PropFirmMatchingView';
@@ -66,6 +67,7 @@ const NAV_ITEMS: {
   { id: 'risk', label: 'Correlation', shortLabel: 'Risk Lab', icon: Activity },
   { id: 'supply_demand', label: 'Supply & Demand', shortLabel: 'Zones', icon: Layers },
   { id: 'portfolio', label: 'Portfolio & Alerts', shortLabel: 'Portfolio', icon: PieChart },
+  { id: 'sheets', label: 'Google Sheets', shortLabel: 'Sheets', icon: FileSpreadsheet },
   { id: 'careers', label: 'Career Intelligence', shortLabel: 'Careers', icon: Briefcase },
   { id: 'prop_firms', label: 'Prop Firm Match', shortLabel: 'Prop Firms', icon: Building2 },
   { id: 'news', label: 'Market & Company News', shortLabel: 'News', icon: Newspaper },
@@ -73,9 +75,9 @@ const NAV_ITEMS: {
 ];
 
 export default function App() {
+  const prefersReducedMotion = useReducedMotion();
+  const [showEntrance, setShowEntrance] = useState<boolean>(true);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [showAuthScreen, setShowAuthScreen] = useState<boolean>(true);
 
   const [overview, setOverview] = useState<MarketOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -172,24 +174,16 @@ export default function App() {
     return () => clearInterval(id);
   }, [overview?.liveQuoteCount, refreshSystemMetrics]);
 
-  const loadUserWorkspaceData = useCallback(async (token: string | null, userId?: string) => {
-    const storageSuffix = userId || 'guest';
-    if (token) {
-      const res = await safeFetchJson<{
-        positions?: PortfolioPosition[];
-        alerts?: PriceAlert[];
-      }>('/api/portfolio', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok && res.data) {
-        setPositions(Array.isArray(res.data.positions) ? res.data.positions : []);
-        setAlerts(Array.isArray(res.data.alerts) ? res.data.alerts : []);
-        return;
-      }
-    }
+  // Load local workspace profile, positions, and alerts directly on startup
+  useEffect(() => {
     try {
-      const savedPos = localStorage.getItem(`finpulse_positions_${storageSuffix}`);
-      const savedAlerts = localStorage.getItem(`finpulse_alerts_${storageSuffix}`);
+      const guestRaw = localStorage.getItem('finpulse_guest_profile');
+      if (guestRaw) {
+        const parsed = JSON.parse(guestRaw);
+        if (parsed?.name) setAuthUser(parsed);
+      }
+      const savedPos = localStorage.getItem('finpulse_positions_guest');
+      const savedAlerts = localStorage.getItem('finpulse_alerts_guest');
       setPositions(savedPos ? JSON.parse(savedPos) : []);
       setAlerts(savedAlerts ? JSON.parse(savedAlerts) : []);
     } catch {
@@ -198,87 +192,21 @@ export default function App() {
     }
   }, []);
 
-  // Restore authenticated session via HttpOnly cookie on startup, or guest profile overrides
-  useEffect(() => {
-    let active = true;
-    safeFetchJson<{ user?: AuthUser; token?: string }>('/api/auth/me').then((res) => {
-      if (!active) return;
-      if (res.ok && res.data?.user && res.data?.token) {
-        setAuthUser(res.data.user);
-        setAuthToken(res.data.token);
-        setShowAuthScreen(false);
-        loadUserWorkspaceData(res.data.token, res.data.user.id);
-      } else {
-        try {
-          const guestRaw = localStorage.getItem('finpulse_guest_profile');
-          if (guestRaw) {
-            const parsed = JSON.parse(guestRaw);
-            if (parsed?.name) setAuthUser(parsed);
-          }
-        } catch {}
-        loadUserWorkspaceData(null);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [loadUserWorkspaceData]);
+  const persistPositions = useCallback((next: PortfolioPosition[]) => {
+    try {
+      localStorage.setItem('finpulse_positions_guest', JSON.stringify(next));
+    } catch {}
+  }, []);
 
-  const persistPositions = useCallback(
-    (next: PortfolioPosition[]) => {
-      const storageSuffix = authUser?.id || 'guest';
-      try {
-        localStorage.setItem(`finpulse_positions_${storageSuffix}`, JSON.stringify(next));
-      } catch {}
-      if (authToken) {
-        safeFetchJson('/api/portfolio', {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-          },
-          body: JSON.stringify({ positions: next }),
-        });
-      }
-    },
-    [authToken, authUser?.id]
-  );
+  const persistAlerts = useCallback((next: PriceAlert[]) => {
+    try {
+      localStorage.setItem('finpulse_alerts_guest', JSON.stringify(next));
+    } catch {}
+  }, []);
 
-  const persistAlerts = useCallback(
-    (next: PriceAlert[]) => {
-      const storageSuffix = authUser?.id || 'guest';
-      try {
-        localStorage.setItem(`finpulse_alerts_${storageSuffix}`, JSON.stringify(next));
-      } catch {}
-      if (authToken) {
-        safeFetchJson('/api/alerts', {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-          },
-          body: JSON.stringify({ alerts: next }),
-        });
-      }
-    },
-    [authToken, authUser?.id]
-  );
-
-  const handleAuthenticated = (user: AuthUser, token: string) => {
-    setAuthUser(user);
-    setAuthToken(token);
-    setShowAuthScreen(false);
-    loadUserWorkspaceData(token, user.id);
-  };
-
-  const handleSignOut = () => {
-    safeFetchJson('/api/auth/logout', { method: 'POST' });
-    setAuthUser(null);
-    setAuthToken(null);
-    setPositions([]);
-    setAlerts([]);
-    setShowAuthScreen(true);
-  };
+  const handleEntranceComplete = useCallback(() => {
+    setShowEntrance(false);
+  }, []);
 
   const handleOpenCompareForTicker = (ticker: string) => {
     setCompareTickers((prev) => {
@@ -406,19 +334,21 @@ export default function App() {
     [overview]
   );
 
-  if (showAuthScreen) {
-    return (
-      <AuthScreen
-        onAuthenticated={handleAuthenticated}
-        onContinueGuest={() => setShowAuthScreen(false)}
-      />
-    );
-  }
-
   const activeNavMeta = NAV_ITEMS.find((n) => n.id === activeModule) ?? NAV_ITEMS[0];
+  const entranceActive = showEntrance && !prefersReducedMotion;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-[#F8FAFC]">
+    <>
+      <AnimatePresence>
+        {entranceActive && <DashboardEntrance onComplete={handleEntranceComplete} />}
+      </AnimatePresence>
+
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+        animate={entranceActive ? { opacity: 0.25, y: 10 } : { opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-[#F8FAFC]"
+      >
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
       <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 border-b border-slate-200 dark:border-[#222222] bg-white/90 obsidian-glass flex items-center justify-between gap-8 print:hidden">
         <div className="flex items-center gap-3 min-w-0">
@@ -498,47 +428,25 @@ export default function App() {
         <aside className="hidden lg:flex w-64 shrink-0 flex-col justify-between border-r border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] p-4 print:hidden">
           <div className="space-y-4">
             {/* Profile Box */}
-            <div className="p-3 rounded-xl border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] flex items-center justify-between gap-2">
+            <div className="p-3 rounded-xl border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000]">
               <button
                 type="button"
                 onClick={() => setProfileOpen(true)}
-                className="flex items-center gap-2.5 min-w-0 text-left flex-1 rounded-lg hover:opacity-85 transition-opacity"
-                title="View or edit profile settings"
+                className="w-full flex items-center gap-2.5 min-w-0 text-left rounded-lg hover:opacity-85 transition-opacity"
+                title="View or edit workspace preferences"
               >
                 <div className="w-8 h-8 rounded-lg bg-[#38BDF8]/15 text-sky-600 dark:text-[#38BDF8] flex items-center justify-center shrink-0">
                   <User className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
-                    {authUser ? authUser.name : 'Guest Researcher'}
+                    {authUser ? authUser.name : 'Research Desk'}
                   </div>
                   <div className="text-[11px] font-mono text-slate-500 dark:text-[#94A3B8] truncate">
-                    {authUser ? authUser.role : 'Click to edit profile'}
+                    {authUser ? authUser.role : 'Workspace preferences'}
                   </div>
                 </div>
               </button>
-
-              {authToken ? (
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="p-1.5 rounded-md text-slate-500 hover:text-[#F43F5E] dark:text-[#94A3B8] dark:hover:text-[#F43F5E] shrink-0"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowAuthScreen(true)}
-                  title="Sign in or sign up"
-                  aria-label="Sign in or sign up"
-                  className="p-1.5 rounded-md text-sky-600 dark:text-[#38BDF8] hover:bg-[#38BDF8]/10 shrink-0"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
 
             {/* Navigation Items */}
@@ -588,7 +496,7 @@ export default function App() {
               {isDark ? <Sun className="w-3.5 h-3.5 text-[#38BDF8]" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
             <div className="px-1 text-[11px] font-mono text-slate-500 dark:text-[#8E8E93] truncate">
-              Jarvis ready · {authUser ? authUser.email : 'Research mode'}
+              Jarvis ready · Research mode
             </div>
           </div>
         </aside>
@@ -637,13 +545,6 @@ export default function App() {
                 >
                   <span>Profile &amp; Preferences</span>
                   <User className="w-3.5 h-3.5 text-[#38BDF8]" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAuthScreen(true)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#222222] text-xs font-medium text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#171717]"
-                >
-                  {authToken ? 'Switch Account' : 'Sign In / Sign Up'}
                 </button>
                 <button
                   type="button"
@@ -827,7 +728,30 @@ export default function App() {
                       return next;
                     })
                   }
+                  onOpenGoogleSheets={() => setActiveModule('sheets')}
                   isDark={isDark}
+                />
+              )}
+
+              {activeModule === 'sheets' && (
+                <GoogleSheetsView
+                  overview={overview}
+                  positions={positions}
+                  onImportPositions={(imported) =>
+                    setPositions((prev) => {
+                      const now = Date.now();
+                      const added: PortfolioPosition[] = imported.map((item, idx) => ({
+                        id: `p_${now}_${idx}`,
+                        ticker: item.ticker,
+                        shares: item.shares,
+                        avgCost: item.avgCost,
+                      }));
+                      const next = [...prev, ...added];
+                      persistPositions(next);
+                      return next;
+                    })
+                  }
+                  onOpenPortfolio={() => setActiveModule('portfolio')}
                 />
               )}
 
@@ -878,12 +802,9 @@ export default function App() {
         isOpen={profileOpen}
         onClose={() => setProfileOpen(false)}
         authUser={authUser}
-        authToken={authToken}
         positionsCount={positions.length}
         alertsCount={alerts.length}
         onUpdateUser={(updated) => setAuthUser(updated)}
-        onOpenAuth={() => setShowAuthScreen(true)}
-        onSignOut={handleSignOut}
       />
 
       <SystemTelemetryDrawer
@@ -893,6 +814,7 @@ export default function App() {
         onRefresh={refreshSystemMetrics}
         refreshing={metricsRefreshing}
       />
-    </div>
+    </motion.div>
+    </>
   );
 }

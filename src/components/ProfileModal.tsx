@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Check, LogIn, LogOut, ShieldCheck, User, X } from 'lucide-react';
+import { Check, ShieldCheck, User, X } from 'lucide-react';
 import type { AuthUser } from '../types/finance';
-import { safeFetchJson } from '../utils/safeFetch';
 
 interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   authUser: AuthUser | null;
-  authToken: string | null;
   positionsCount: number;
   alertsCount: number;
   onUpdateUser: (updated: AuthUser) => void;
-  onOpenAuth: () => void;
-  onSignOut: () => void;
 }
 
 const MARKET_FOCUSES = [
@@ -24,62 +20,58 @@ const MARKET_FOCUSES = [
   'Quantitative Risk & Macro',
 ];
 
+const WORKSPACE_PROFILE_KEY = 'finpulse_guest_profile';
+
 export function ProfileModal({
   isOpen,
   onClose,
   authUser,
-  authToken,
   positionsCount,
   alertsCount,
   onUpdateUser,
-  onOpenAuth,
-  onSignOut,
 }: ProfileModalProps) {
-  const guestStorageKey = 'finpulse_guest_profile';
-  const loadGuestDefaults = (): Partial<AuthUser> => {
+  const loadSavedProfile = (): Partial<AuthUser> => {
     try {
-      const raw = localStorage.getItem(guestStorageKey);
+      const raw = localStorage.getItem(WORKSPACE_PROFILE_KEY);
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
     }
   };
-  const guestDefaults = loadGuestDefaults();
+  const savedDefaults = loadSavedProfile();
 
-  const [name, setName] = useState(authUser?.name ?? guestDefaults.name ?? 'Research Account');
+  const [name, setName] = useState(authUser?.name ?? savedDefaults.name ?? 'Research Desk');
   const [role, setRole] = useState<'Student' | 'Researcher' | 'Analyst'>(
-    authUser?.role ?? guestDefaults.role ?? 'Analyst'
+    authUser?.role ?? savedDefaults.role ?? 'Analyst'
   );
   const [organization, setOrganization] = useState(
-    authUser?.organization ?? guestDefaults.organization ?? ''
+    authUser?.organization ?? savedDefaults.organization ?? ''
   );
   const [primaryMarketFocus, setPrimaryMarketFocus] = useState(
     authUser?.primaryMarketFocus ??
-      guestDefaults.primaryMarketFocus ??
+      savedDefaults.primaryMarketFocus ??
       'Multi-Asset (US + India + Crypto + FX)'
   );
   const [currencyPreference, setCurrencyPreference] = useState<'USD' | 'INR' | 'EUR'>(
-    authUser?.currencyPreference ?? guestDefaults.currencyPreference ?? 'USD'
+    authUser?.currencyPreference ?? savedDefaults.currencyPreference ?? 'USD'
   );
-  const [bio, setBio] = useState(authUser?.bio ?? guestDefaults.bio ?? '');
+  const [bio, setBio] = useState(authUser?.bio ?? savedDefaults.bio ?? '');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    const gd = loadGuestDefaults();
-    setName(authUser?.name ?? gd.name ?? 'Research Account');
-    setRole(authUser?.role ?? gd.role ?? 'Analyst');
-    setOrganization(authUser?.organization ?? gd.organization ?? '');
+    const saved = loadSavedProfile();
+    setName(authUser?.name ?? saved.name ?? 'Research Desk');
+    setRole(authUser?.role ?? saved.role ?? 'Analyst');
+    setOrganization(authUser?.organization ?? saved.organization ?? '');
     setPrimaryMarketFocus(
       authUser?.primaryMarketFocus ??
-        gd.primaryMarketFocus ??
+        saved.primaryMarketFocus ??
         'Multi-Asset (US + India + Crypto + FX)'
     );
-    setCurrencyPreference(authUser?.currencyPreference ?? gd.currencyPreference ?? 'USD');
-    setBio(authUser?.bio ?? gd.bio ?? '');
-    setError(null);
+    setCurrencyPreference(authUser?.currencyPreference ?? saved.currencyPreference ?? 'USD');
+    setBio(authUser?.bio ?? saved.bio ?? '');
     setSavedNotice(false);
   }, [isOpen, authUser]);
 
@@ -91,51 +83,31 @@ export function ProfileModal({
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
     setSavedNotice(false);
 
+    const updatedProfile: AuthUser = {
+      id: authUser?.id || 'workspace',
+      name: name.trim() || 'Research Desk',
+      email: 'Local Workspace',
+      role,
+      organization: organization.trim(),
+      primaryMarketFocus,
+      currencyPreference,
+      bio: bio.trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
     try {
-      if (authToken && authUser) {
-        const res = await safeFetchJson<{ user?: AuthUser }>('/api/auth/profile', {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-          },
-          body: JSON.stringify({
-            name,
-            role,
-            organization,
-            primaryMarketFocus,
-            currencyPreference,
-            bio,
-          }),
-        });
-        if (!res.ok || !res.data?.user) {
-          throw new Error(res.errorMessage || 'Failed to update profile');
-        }
-        onUpdateUser(res.data.user);
-      } else {
-        const guestObj = {
-          name,
-          role,
-          organization,
-          primaryMarketFocus,
-          currencyPreference,
-          bio,
-        };
-        localStorage.setItem(guestStorageKey, JSON.stringify(guestObj));
-      }
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 2200);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save profile');
-    } finally {
-      setSaving(false);
-    }
+      localStorage.setItem(WORKSPACE_PROFILE_KEY, JSON.stringify(updatedProfile));
+    } catch {}
+
+    onUpdateUser(updatedProfile);
+    setSaving(false);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2200);
   };
 
   return (
@@ -143,7 +115,7 @@ export function ProfileModal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#000000]/75 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="Account & Profile Settings"
+      aria-label="Workspace Profile & Preferences"
     >
       <div className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] shadow-2xl overflow-hidden">
         {/* Header */}
@@ -154,10 +126,10 @@ export function ProfileModal({
             </div>
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-[#F8FAFC]">
-                Account Profile &amp; Preferences
+                Workspace Profile &amp; Preferences
               </h2>
               <p className="text-xs font-mono text-slate-500 dark:text-[#94A3B8]">
-                {authUser ? authUser.email : 'Local workspace profile'}
+                Saved automatically in browser workspace
               </p>
             </div>
           </div>
@@ -172,13 +144,13 @@ export function ProfileModal({
           </button>
         </div>
 
-        {/* Account Summary Strip */}
+        {/* Workspace Summary Strip */}
         <div className="grid grid-cols-3 border-b border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] divide-x divide-slate-200 dark:divide-[#222222] text-xs">
           <div className="p-3.5">
-            <div className="text-slate-500 dark:text-[#8E8E93]">Session Status</div>
+            <div className="text-slate-500 dark:text-[#8E8E93]">Workspace</div>
             <div className="mt-1 font-mono font-semibold text-[#10B981] flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
-              {authToken ? 'Authenticated' : 'Guest Session'}
+              Direct Access
             </div>
           </div>
           <div className="p-3.5">
@@ -197,16 +169,10 @@ export function ProfileModal({
 
         {/* Form */}
         <form onSubmit={handleSave} className="p-6 space-y-4">
-          {error && (
-            <div className="p-3 rounded-lg border border-[#F43F5E]/40 bg-[#F43F5E]/10 text-xs text-[#F43F5E]">
-              {error}
-            </div>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-[#94A3B8] mb-1.5">
-                Full Name
+                Display Name
               </label>
               <input
                 type="text"
@@ -301,48 +267,20 @@ export function ProfileModal({
             />
           </div>
 
-          <div className="pt-3 border-t border-slate-200 dark:border-[#222222] flex flex-wrap items-center justify-between gap-3">
-            {authToken ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onSignOut();
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#222222] text-[#F43F5E] hover:bg-rose-500/10 transition-colors"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAuth();
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#38BDF8]/40 text-[#38BDF8] hover:bg-[#38BDF8]/10 transition-colors"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Sign In / Create Account</span>
-              </button>
+          <div className="pt-3 border-t border-slate-200 dark:border-[#222222] flex items-center justify-end gap-2.5">
+            {savedNotice && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#10B981]">
+                <Check className="w-3.5 h-3.5" />
+                Saved
+              </span>
             )}
-
-            <div className="flex items-center gap-2.5">
-              {savedNotice && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#10B981]">
-                  <Check className="w-3.5 h-3.5" />
-                  Saved
-                </span>
-              )}
-              <button
-                type="submit"
-                disabled={saving}
-                className="ai-cta px-4 py-2 text-xs rounded-lg disabled:opacity-60"
-              >
-                {saving ? 'Saving...' : 'Save Profile'}
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="ai-cta px-4 py-2 text-xs rounded-lg disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Save Preferences'}
+            </button>
           </div>
         </form>
       </div>

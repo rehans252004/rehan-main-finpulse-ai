@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Pause,
   Play,
   TrendingDown,
@@ -757,11 +758,11 @@ export function OverviewView({
             const currency = eq.currencySymbol ?? '$';
             const decimals = eq.priceDecimals ?? 2;
             const isPos = eq.dayChangePct >= 0;
+            const tvTarget =
+              eq.tvSymbol || `${eq.exchangePrefix || 'NASDAQ'}:${eq.ticker}`;
             return (
-              <motion.button
+              <motion.div
                 key={eq.ticker}
-                type="button"
-                onClick={() => onInspectStock(eq.ticker)}
                 initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.95, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={{
@@ -772,33 +773,59 @@ export function OverviewView({
                 whileHover={shouldReduceMotion ? undefined : { y: -2, scale: 1.02 }}
                 className="p-3 rounded-xl border border-slate-200 dark:border-[#222222] bg-slate-50/60 dark:bg-[#000000]/70 hover:bg-slate-100/80 dark:hover:bg-[#171717] hover:border-[#38BDF8]/50 text-left transition-colors will-change-transform flex flex-col justify-between gap-2"
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-bold text-slate-900 dark:text-[#F8FAFC] truncate">
-                    {eq.ticker}
-                  </span>
-                  <span
-                    className={`text-xs font-bold tabular-nums shrink-0 ${
-                      isPos ? 'text-[#10B981]' : 'text-[#F43F5E]'
-                    }`}
+                <button
+                  type="button"
+                  onClick={() => onInspectStock(eq.ticker)}
+                  className="text-left space-y-1.5 w-full"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-bold text-slate-900 dark:text-[#F8FAFC] truncate">
+                      {eq.ticker}
+                    </span>
+                    <span
+                      className={`text-xs font-bold tabular-nums shrink-0 ${
+                        isPos ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                      }`}
+                    >
+                      {isPos ? '+' : ''}
+                      {eq.dayChangePct.toFixed(2)}%
+                    </span>
+                  </div>
+                  <div className="text-xs font-normal text-slate-600 dark:text-[#CBD5E1] truncate">
+                    {eq.name}
+                  </div>
+                </button>
+                <div className="flex items-center justify-between text-[11px] font-normal text-slate-500 dark:text-[#8E8E93] tabular-nums gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onInspectStock(eq.ticker)}
+                    className="truncate text-left hover:text-slate-900 dark:hover:text-[#F8FAFC]"
                   >
-                    {isPos ? '+' : ''}
-                    {eq.dayChangePct.toFixed(2)}%
-                  </span>
+                    {eq.sector}
+                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {eq.assetClass === 'Futures' && (
+                      <a
+                        href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvTarget)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ${tvTarget} on TradingView`}
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#38BDF8]/15 text-[#38BDF8] hover:bg-[#38BDF8]/25"
+                      >
+                        <span>TV</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    )}
+                    <span>
+                      {currency}
+                      {eq.currentPrice.toLocaleString('en-US', {
+                        minimumFractionDigits: decimals,
+                        maximumFractionDigits: decimals,
+                      })}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-xs font-normal text-slate-600 dark:text-[#CBD5E1] truncate">
-                  {eq.name}
-                </div>
-                <div className="flex items-center justify-between text-[11px] font-normal text-slate-500 dark:text-[#8E8E93] tabular-nums">
-                  <span className="truncate">{eq.sector}</span>
-                  <span className="shrink-0 ml-1">
-                    {currency}
-                    {eq.currentPrice.toLocaleString('en-US', {
-                      minimumFractionDigits: decimals,
-                      maximumFractionDigits: decimals,
-                    })}
-                  </span>
-                </div>
-              </motion.button>
+              </motion.div>
             );
           })}
         </div>

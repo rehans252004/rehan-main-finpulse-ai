@@ -1,19 +1,6 @@
 import type { MarketNewsItem } from '../types/finance';
 import { MARKET_NEWS_FEED } from './newsData.ts';
 
-const ROTATION_TICKERS = [
-  'AMZN',
-  'AVGO',
-  'META',
-  'AAPL',
-  'NVDA',
-  'GOOGL',
-  'MSFT',
-  'CRM',
-  'TSLA',
-  'AMD',
-];
-
 const KEYWORD_SYMBOL_MAP: { pattern: RegExp; symbol: string; category: MarketNewsItem['category'] }[] = [
   { pattern: /\b(nvidia|nvda|jensen huang|geforce|blackwell)\b/i, symbol: 'NVDA', category: 'Technology' },
   { pattern: /\b(apple|aapl|iphone|ios|tim cook|macbook)\b/i, symbol: 'AAPL', category: 'Technology' },
@@ -36,7 +23,6 @@ let cachedDeduplicatedCount = 0;
 let cachedRawCount = 0;
 let cachedProviderSources: string[] = [];
 let lastNewsFetchedAt = 0;
-let finnhubRotationCursor = 0;
 const NEWS_TTL_MS = 120_000;
 
 function decodeXmlEntities(text: string): string {
@@ -177,112 +163,6 @@ async function fetchMarketWatchRss(feedUrl: string, batchTag: string): Promise<M
   }
 }
 
-async function fetchFinnhubRotation(): Promise<MarketNewsItem[]> {
-  const apiKey = process.env.FINNHUB_API_KEY;
-  if (!apiKey) return [];
-
-  const today = new Date().toISOString().slice(0, 10);
-  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
-
-  // Rotate through 6 tickers per refresh cycle to stay well inside Finnhub's 60 calls/min tier
-  const batch: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    batch.push(ROTATION_TICKERS[(finnhubRotationCursor + i) % ROTATION_TICKERS.length]);
-  }
-  finnhubRotationCursor = (finnhubRotationCursor + 6) % ROTATION_TICKERS.length;
-
-  const results = await Promise.all(
-    batch.map(async (sym) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      try {
-        const res = await fetch(
-          `https://finnhub.io/api/v1/company-news?symbol=${sym}&from=${weekAgo}&to=${today}&token=${encodeURIComponent(
-            apiKey
-          )}`,
-          { signal: controller.signal }
-        );
-        if (!res.ok) return [];
-        const rows = (await res.json()) as Array<{
-          id?: number;
-          headline?: string;
-          source?: string;
-          datetime?: number;
-          summary?: string;
-          url?: string;
-        }>;
-        if (!Array.isArray(rows)) return [];
-        return rows.slice(0, 4).map((r, idx) => ({
-          id: `fh_${sym}_${r.id ?? idx}`,
-          symbol: sym,
-          headline: r.headline ?? '',
-          source: r.source || 'Finnhub',
-          publishedAt: r.datetime
-            ? new Date(r.datetime * 1000).toISOString().slice(0, 16).replace('T', ' ')
-            : formatDateLabel(),
-          category: 'Earnings' as const,
-          sentiment: inferSentiment(`${r.headline ?? ''} ${r.summary ?? ''}`),
-          summary: (r.summary || '').slice(0, 240),
-          url: r.url,
-        }));
-      } catch {
-        return [];
-      } finally {
-        clearTimeout(timer);
-      }
-    })
-  );
-
-  return results.flat().filter((a) => Boolean(a.headline));
-}
-
-async function fetchMarketauxFallback(): Promise<MarketNewsItem[]> {
-  const apiKey = process.env.MARKETAUX_API_KEY;
-  if (!apiKey) return [];
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  try {
-    const res = await fetch(
-      `https://api.marketaux.com/v1/news/all?symbols=AAPL,AMZN,META,NVDA,MSFT,GOOGL&filter_entities=true&language=en&limit=10&api_token=${encodeURIComponent(
-        apiKey
-      )}`,
-      { signal: controller.signal }
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      data?: Array<{
-        uuid?: string;
-        title?: string;
-        description?: string;
-        url?: string;
-        source?: string;
-        published_at?: string;
-        entities?: Array<{ symbol?: string }>;
-      }>;
-    };
-    return (data.data ?? [])
-      .filter((d) => Boolean(d.title))
-      .map((d, idx) => {
-        const sym = d.entities?.[0]?.symbol || inferTickerAndCategory(d.title || '').symbol;
-        return {
-          id: `mx_${d.uuid ?? idx}`,
-          symbol: sym,
-          headline: d.title!,
-          source: d.source || 'Marketaux',
-          publishedAt: formatDateLabel(d.published_at),
-          category: 'Macro' as const,
-          sentiment: inferSentiment(`${d.title} ${d.description ?? ''}`),
-          summary: (d.description || '').slice(0, 240),
-          url: d.url,
-        };
-      });
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function getAggregatedNewsFeed(forceRefresh = false): Promise<{
   articles: MarketNewsItem[];
   deduplicatedCount: number;
@@ -306,32 +186,24 @@ export async function getAggregatedNewsFeed(forceRefresh = false): Promise<{
     rssMacroAndGlobal,
     mwTopStories,
     mwMarketPulse,
-    finnhubItems,
-    marketauxItems,
   ] = await Promise.all([
     fetchYahooRssBatch('AAPL,AMZN,META,NVDA,MSFT', 'mega_a'),
     fetchYahooRssBatch('GOOGL,AVGO,CRM,TSLA,AMD', 'mega_b'),
     fetchYahooRssBatch('JPM,GS,XOM,LLY,RELIANCE.NS,TCS.NS,BTC-USD', 'macro'),
     fetchMarketWatchRss('https://feeds.content.dowjones.io/public/rss/mw_topstories', 'top'),
     fetchMarketWatchRss('https://feeds.content.dowjones.io/public/rss/mw_marketpulse', 'pulse'),
-    fetchFinnhubRotation(),
-    fetchMarketauxFallback(),
   ]);
 
   const yahooItems = [...rssMegaCapA, ...rssMegaCapB, ...rssMacroAndGlobal];
   const marketWatchItems = [...mwTopStories, ...mwMarketPulse];
   const liveMerged: MarketNewsItem[] = [
-    ...finnhubItems,
     ...yahooItems,
     ...marketWatchItems,
-    ...marketauxItems,
   ];
 
   const activeProviders: string[] = [];
   if (yahooItems.length > 0) activeProviders.push('Yahoo Finance');
   if (marketWatchItems.length > 0) activeProviders.push('MarketWatch');
-  if (finnhubItems.length > 0) activeProviders.push('Finnhub');
-  if (marketauxItems.length > 0) activeProviders.push('Marketaux');
 
   // Only fall back to local archive if all external live feeds failed
   const rawMerged = liveMerged.length > 0 ? liveMerged : MARKET_NEWS_FEED;

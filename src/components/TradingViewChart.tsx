@@ -18,6 +18,39 @@ type StudyId =
   | 'MACD@tv-basicstudies'
   | 'BB@tv-basicstudies';
 
+// CME/CBOT/NYMEX/COMEX continuous contracts are restricted by exchange licensing
+// inside TradingView's third-party iframe embeds, while direct links on tradingview.com
+// open the full official futures contract. For the embedded widget, we provide an
+// embed-compatible continuous proxy feed alongside a 1-click Direct TradingView link.
+const FUTURES_EMBED_PROXY_MAP: Record<string, string> = {
+  'CME_MINI:ES1!': 'OANDA:SPX500USD',
+  'CME_MINI:MES1!': 'OANDA:SPX500USD',
+  'CME_MINI:NQ1!': 'OANDA:NAS100USD',
+  'CME_MINI:MNQ1!': 'OANDA:NAS100USD',
+  'CME_MINI:RTY1!': 'OANDA:US2000USD',
+  'CME_MINI:M2K1!': 'OANDA:US2000USD',
+  'CBOT_MINI:YM1!': 'OANDA:US30USD',
+  'CBOT_MINI:MYM1!': 'OANDA:US30USD',
+  'COMEX:GC1!': 'OANDA:XAUUSD',
+  'COMEX:MGC1!': 'OANDA:XAUUSD',
+  'COMEX:SI1!': 'OANDA:XAGUSD',
+  'COMEX:HG1!': 'OANDA:XCUUSD',
+  'NYMEX:CL1!': 'OANDA:WTICOUSD',
+  'NYMEX:MCL1!': 'OANDA:WTICOUSD',
+  'NYMEX:NG1!': 'OANDA:NATGASUSD',
+  'CME:6E1!': 'FX:EURUSD',
+  'CME:6J1!': 'FX:USDJPY',
+  'CME:6B1!': 'FX:GBPUSD',
+  'CME:6A1!': 'FX:AUDUSD',
+  'CME:6C1!': 'FX:USDCAD',
+  'CBOT:ZN1!': 'TVC:US10Y',
+  'CBOT:ZB1!': 'TVC:US30Y',
+};
+
+function isRestrictedFuturesSymbol(tvSym: string): boolean {
+  return /^(CME_MINI|CME|CBOT_MINI|CBOT|NYMEX|COMEX):/i.test(tvSym);
+}
+
 export function TradingViewChart({
   symbol,
   tvSymbol: explicitTvSymbol,
@@ -31,9 +64,20 @@ export function TradingViewChart({
     'MASimple@tv-basicstudies',
   ]);
   const [renderFallback, setRenderFallback] = useState(false);
+  const [useEmbedProxy, setUseEmbedProxy] = useState(true);
 
   const widgetContainerRef = useRef<HTMLDivElement | null>(null);
   const tvSymbol = explicitTvSymbol || `${exchangePrefix}:${symbol}`;
+  const futuresProxySymbol = FUTURES_EMBED_PROXY_MAP[tvSymbol.toUpperCase()];
+  const isFuturesContract = isRestrictedFuturesSymbol(tvSymbol);
+
+  // Use embeddable CFD/FX proxy inside the widget by default for CME/CBOT futures
+  // so charts render immediately, while keeping direct TradingView links on the real CME ticker.
+  const widgetSymbol =
+    isFuturesContract && futuresProxySymbol && useEmbedProxy
+      ? futuresProxySymbol
+      : tvSymbol;
+
   const theme = isDark ? 'dark' : 'light';
 
   const toggleStudy = (study: StudyId) => {
@@ -61,7 +105,7 @@ export function TradingViewChart({
     script.async = true;
     script.textContent = JSON.stringify({
       autosize: true,
-      symbol: tvSymbol,
+      symbol: widgetSymbol,
       interval,
       timezone: 'Etc/UTC',
       theme,
@@ -88,7 +132,7 @@ export function TradingViewChart({
     return () => {
       container.replaceChildren();
     };
-  }, [tvSymbol, interval, chartStyle, theme, isDark, activeStudies, renderFallback]);
+  }, [widgetSymbol, interval, chartStyle, theme, isDark, activeStudies, renderFallback]);
 
   const candles = useMemo(() => history.slice(-65), [history]);
   const ohlcBounds = useMemo(() => {
@@ -100,6 +144,8 @@ export function TradingViewChart({
     const pad = (max - min) * 0.08 || 0.001;
     return { min: min - pad, max: max + pad };
   }, [candles]);
+
+  const directTradingViewUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
 
   return (
     <div className="space-y-3">
@@ -192,16 +238,50 @@ export function TradingViewChart({
           </button>
 
           <a
-            href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`}
+            href={directTradingViewUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-mono font-medium text-sky-600 dark:text-[#38BDF8] hover:underline whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-semibold rounded-md border border-[#38BDF8]/40 bg-[#38BDF8]/10 text-sky-700 dark:text-[#38BDF8] hover:bg-[#38BDF8]/20 transition-colors whitespace-nowrap"
           >
-            <span>{tvSymbol}</span>
+            <span>Open {tvSymbol}</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
       </div>
+
+      {/* Futures Embed Routing & Direct TradingView Bar */}
+      {isFuturesContract && (
+        <div className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+          <div className="text-slate-600 dark:text-[#94A3B8]">
+            CME/Exchange futures ({tvSymbol}) block third-party widget embeds by exchange license.{' '}
+            {futuresProxySymbol && useEmbedProxy
+              ? `Showing live embeddable proxy (${futuresProxySymbol}) below, or open ${tvSymbol} directly on TradingView.`
+              : `Showing direct contract ${tvSymbol}.`}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {futuresProxySymbol && !renderFallback && (
+              <button
+                type="button"
+                onClick={() => setUseEmbedProxy((prev) => !prev)}
+                className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] text-slate-700 dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#171717] whitespace-nowrap"
+              >
+                {useEmbedProxy
+                  ? `Try Direct Embed (${tvSymbol})`
+                  : `Use Widget Proxy (${futuresProxySymbol})`}
+              </button>
+            )}
+            <a
+              href={directTradingViewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md ai-cta whitespace-nowrap"
+            >
+              <span>Direct TradingView ({tvSymbol})</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        </div>
+      )}
 
       {!renderFallback ? (
         <div className="w-full h-[520px] rounded-xl overflow-hidden border border-slate-200 dark:border-[#222222] bg-[#000000]">

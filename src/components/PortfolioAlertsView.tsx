@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Bell, FileSpreadsheet, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type {
   MarketOverviewPayload,
   PortfolioPosition,
@@ -17,6 +17,7 @@ interface PortfolioAlertsViewProps {
   onAddAlert: (alert: Omit<PriceAlert, 'id' | 'createdAt' | 'active'>) => void;
   onToggleAlert: (id: string) => void;
   onRemoveAlert: (id: string) => void;
+  onOpenGoogleSheets?: () => void;
   isDark: boolean;
 }
 
@@ -38,6 +39,7 @@ export function PortfolioAlertsView({
   onAddAlert,
   onToggleAlert,
   onRemoveAlert,
+  onOpenGoogleSheets,
   isDark,
 }: PortfolioAlertsViewProps) {
   const defaultEq = overview.equities[0];
@@ -311,21 +313,33 @@ export function PortfolioAlertsView({
                 Track your real equity, Indian NSE, crypto, FX, and futures holdings marked to live market quotes.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={syncLiveQuotes}
-              disabled={syncingQuotes}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#171717] transition-colors shrink-0"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#38BDF8] ${syncingQuotes ? 'animate-spin' : ''}`} />
-              <span>
-                {syncingQuotes
-                  ? 'Syncing Quotes...'
-                  : lastSyncedAt
-                    ? `Synced ${lastSyncedAt}`
-                    : 'Sync Live Quotes'}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenGoogleSheets && (
+                <button
+                  type="button"
+                  onClick={onOpenGoogleSheets}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#171717] transition-colors shrink-0"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#10B981]" />
+                  <span>Google Sheets</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={syncLiveQuotes}
+                disabled={syncingQuotes}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#222222] bg-slate-50 dark:bg-[#000000] text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#171717] transition-colors shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[#38BDF8] ${syncingQuotes ? 'animate-spin' : ''}`} />
+                <span>
+                  {syncingQuotes
+                    ? 'Syncing Quotes...'
+                    : lastSyncedAt
+                      ? `Synced ${lastSyncedAt}`
+                      : 'Sync Live Quotes'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <form

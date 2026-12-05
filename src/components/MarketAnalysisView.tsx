@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   ArrowDownRight,
+  ExternalLink,
   Search,
   FileText,
   GitCompare,
@@ -193,6 +194,8 @@ export function MarketAnalysisView({
       if (!q) return true;
       return (
         eq.ticker.toLowerCase().includes(q) ||
+        (eq.yahooSymbol && eq.yahooSymbol.toLowerCase().includes(q)) ||
+        (eq.tvSymbol && eq.tvSymbol.toLowerCase().includes(q)) ||
         eq.name.toLowerCase().includes(q) ||
         eq.sector.toLowerCase().includes(q) ||
         eq.industry.toLowerCase().includes(q) ||
@@ -356,6 +359,18 @@ export function MarketAnalysisView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(
+                  activeStock.tvSymbol ||
+                    `${activeStock.exchangePrefix || 'NASDAQ'}:${activeStock.ticker}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/10 text-sky-700 dark:text-[#38BDF8] hover:bg-[#38BDF8]/20 transition-colors whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Direct TradingView</span>
+              </a>
               <button
                 type="button"
                 onClick={() => refreshLiveQuote()}
@@ -715,18 +730,22 @@ export function MarketAnalysisView({
             ) : (
               filteredEquities.map((eq) => {
                 const isSelected = eq.ticker === activeStock.ticker;
+                const tvTarget =
+                  eq.tvSymbol || `${eq.exchangePrefix || 'NASDAQ'}:${eq.ticker}`;
                 return (
-                  <button
+                  <div
                     key={eq.ticker}
-                    type="button"
-                    onClick={() => onSelectTicker(eq.ticker)}
-                    className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors ${
+                    className={`w-full px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
                       isSelected
                         ? 'bg-sky-50/70 dark:bg-[#171717] border-l-2 border-l-[#38BDF8]'
                         : 'hover:bg-slate-50 dark:hover:bg-[#171717]/60'
                     }`}
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => onSelectTicker(eq.ticker)}
+                      className="min-w-0 flex-1 text-left"
+                    >
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
                           {eq.ticker}
@@ -738,24 +757,42 @@ export function MarketAnalysisView({
                       <div className="mt-0.5 text-xs text-slate-500 dark:text-[#8E8E93]">
                         {eq.assetClass} · {eq.quoteSource === 'Live Yahoo Finance' ? 'Live' : 'Model'}
                       </div>
-                    </div>
+                    </button>
 
-                    <div className="text-right shrink-0">
-                      <div className="font-mono text-sm font-medium text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-                        {formatAssetPrice(eq.currentPrice, eq)}
-                      </div>
-                      <div
-                        className={`font-mono text-xs tabular-nums ${
-                          eq.dayChangePct >= 0
-                            ? 'text-[#10B981]'
-                            : 'text-[#F43F5E]'
-                        }`}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {eq.assetClass === 'Futures' && (
+                        <a
+                          href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvTarget)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Open ${tvTarget} directly on TradingView`}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono font-semibold rounded border border-[#38BDF8]/40 bg-[#38BDF8]/10 text-sky-700 dark:text-[#38BDF8] hover:bg-[#38BDF8]/20"
+                        >
+                          <span>TV</span>
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSelectTicker(eq.ticker)}
+                        className="text-right"
                       >
-                        {eq.dayChangePct >= 0 ? '+' : ''}
-                        {eq.dayChangePct.toFixed(2)}%
-                      </div>
+                        <div className="font-mono text-sm font-medium text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                          {formatAssetPrice(eq.currentPrice, eq)}
+                        </div>
+                        <div
+                          className={`font-mono text-xs tabular-nums ${
+                            eq.dayChangePct >= 0
+                              ? 'text-[#10B981]'
+                              : 'text-[#F43F5E]'
+                          }`}
+                        >
+                          {eq.dayChangePct >= 0 ? '+' : ''}
+                          {eq.dayChangePct.toFixed(2)}%
+                        </div>
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })
             )}
